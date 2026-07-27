@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -9,6 +9,7 @@ import { DreamyBackdrop } from '../../components/DreamyBackdrop';
 import { ScreenIntro } from '../../components/ScreenIntro';
 import { StateView } from '../../components/StateView';
 import { useLanguage } from '../../context/LanguageContext';
+import { useNotificationRealtime } from '../../context/NotificationRealtimeContext';
 import { useAppTheme } from '../../context/ThemeContext';
 import { getErrorMessage } from '../../services/apiClient';
 import { notificationService } from '../../services/notificationService';
@@ -40,6 +41,13 @@ const typeColors: Record<string, string> = {
 export function NotificationsScreen() {
   const { colors } = useAppTheme();
   const { locale, t } = useLanguage();
+  const {
+    latestNotification,
+    markAllReadLocally,
+    markOneReadLocally,
+    refreshUnreadCount,
+    unreadCount,
+  } = useNotificationRealtime();
   const styles = useThemedStyles(createStyles);
   const insets = useSafeAreaInsets();
   const [items, setItems] = useState<Notification[]>([]);
@@ -56,6 +64,7 @@ export function NotificationsScreen() {
   const requestGeneration = useRef<number>(0);
   const baseLoadingRef = useRef<boolean>(false);
   const loadingMoreRef = useRef<boolean>(false);
+  const pendingRealtimeIds = useRef<Set<string>>(new Set());
 
   const load = useCallback(async (asRefresh = false) => {
     const generation = ++requestGeneration.current;
@@ -68,7 +77,14 @@ export function NotificationsScreen() {
     try {
       const result = await notificationService.list(0);
       if (generation !== requestGeneration.current) return;
-      setItems(result.content);
+      setItems((current) => {
+        const responseIds = new Set(result.content.map((item) => item.id));
+        const pendingItems = current.filter(
+          (item) => pendingRealtimeIds.current.has(item.id) && !responseIds.has(item.id),
+        );
+        result.content.forEach((item) => pendingRealtimeIds.current.delete(item.id));
+        return [...pendingItems, ...result.content];
+      });
       setPage(0);
       setHasMore(!result.last);
     } catch (loadError) {
@@ -85,12 +101,22 @@ export function NotificationsScreen() {
 
   useFocusEffect(useCallback(() => {
     void load();
+    void refreshUnreadCount().catch(() => undefined);
     return () => {
       requestGeneration.current += 1;
       baseLoadingRef.current = false;
       loadingMoreRef.current = false;
     };
-  }, [load]));
+  }, [load, refreshUnreadCount]));
+
+  useEffect(() => {
+    if (!latestNotification) return;
+    pendingRealtimeIds.current.add(latestNotification.notification.id);
+    setItems((current) => [
+      latestNotification.notification,
+      ...current.filter((item) => item.id !== latestNotification.notification.id),
+    ]);
+  }, [latestNotification]);
 
   async function loadMore(forceRetry = false) {
     if (!hasMore || baseLoadingRef.current || loadingMoreRef.current || loading || refreshing || markingAllRead || markingId !== null || (paginationError && !forceRetry)) return;
@@ -127,6 +153,8 @@ export function NotificationsScreen() {
     try {
       const updated = await notificationService.markRead(notification.id);
       setItems((current) => current.map((item) => item.id === updated.id ? updated : item));
+      markOneReadLocally();
+      void refreshUnreadCount().catch(() => undefined);
       setAnnouncement(t('notifications.markedRead', { title: notification.title }));
     } catch (markError) {
       setItems((current) => current.map((item) => item.id === notification.id ? notification : item));
@@ -137,13 +165,15 @@ export function NotificationsScreen() {
   }
 
   async function markAllRead() {
-    if (markingAllRead || markingId !== null || refreshing || loadingMore || !items.some((item) => item.status === 'UNREAD')) return;
+    if (markingAllRead || markingId !== null || refreshing || loadingMore || unreadCount === 0) return;
     const previous = items;
     setMarkingAllRead(true);
     setError(null);
     setItems((current) => current.map((item) => ({ ...item, status: 'READ' })));
     try {
       await notificationService.markAllRead();
+      markAllReadLocally();
+      void refreshUnreadCount().catch(() => undefined);
       setAnnouncement(t('notifications.allMarkedRead'));
     } catch (markError) {
       setItems(previous);
@@ -168,8 +198,6 @@ export function NotificationsScreen() {
       />
     );
   }
-
-  const unreadCount = items.filter((item) => item.status === 'UNREAD').length;
 
   return (
     <View style={[styles.page, { paddingTop: Math.max(insets.top, spacing.lg) }]}>

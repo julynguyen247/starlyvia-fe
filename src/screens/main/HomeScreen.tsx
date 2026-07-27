@@ -14,10 +14,10 @@ import { StateView } from '../../components/StateView';
 import { TravelGlobe3D } from '../../components/TravelGlobe3D';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
+import { useNotificationRealtime } from '../../context/NotificationRealtimeContext';
 import { useAppTheme } from '../../context/ThemeContext';
 import { getErrorMessage } from '../../services/apiClient';
 import { groupService } from '../../services/groupService';
-import { notificationService } from '../../services/notificationService';
 import { planService } from '../../services/planService';
 import { radius, spacing, typography, type ThemeColors } from '../../theme/tokens';
 import { useThemedStyles } from '../../theme/useThemedStyles';
@@ -29,10 +29,10 @@ export function HomeScreen({ navigation }: TabScreenProps<'Home'>) {
   const { t } = useLanguage();
   const styles = useThemedStyles(createStyles);
   const { user } = useAuth();
+  const { refreshUnreadCount, unreadCount } = useNotificationRealtime();
   const isFocused = useIsFocused();
   const [groups, setGroups] = useState<Group[]>([]);
   const [plans, setPlans] = useState<Plan[]>([]);
-  const [unreadCount, setUnreadCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -52,14 +52,12 @@ export function HomeScreen({ navigation }: TabScreenProps<'Home'>) {
     try {
       const [groupsResult, unreadResult] = await Promise.allSettled([
         groupService.list(),
-        notificationService.unreadCount(),
+        refreshUnreadCount(),
       ]);
       if (requestId !== loadRequestId.current) return;
 
       const notices: string[] = [];
-      if (unreadResult.status === 'fulfilled') {
-        setUnreadCount(unreadResult.value.count);
-      } else {
+      if (unreadResult.status === 'rejected') {
         notices.push(t('home.notificationsWarning'));
       }
 
@@ -127,7 +125,7 @@ export function HomeScreen({ navigation }: TabScreenProps<'Home'>) {
         setRefreshing(false);
       }
     }
-  }, [t]);
+  }, [refreshUnreadCount, t]);
 
   useFocusEffect(
     useCallback(() => {

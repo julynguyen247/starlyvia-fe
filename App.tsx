@@ -5,6 +5,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StateView } from './src/components/StateView';
 import { AuthProvider, useAuth } from './src/context/AuthContext';
 import { LanguageProvider, useLanguage } from './src/context/LanguageContext';
+import { NotificationRealtimeProvider } from './src/context/NotificationRealtimeContext';
 import { ThemeProvider, useAppTheme } from './src/context/ThemeContext';
 import { RootNavigator } from './src/navigation/RootNavigator';
 
@@ -39,7 +40,9 @@ export default function App() {
       <ThemeProvider>
         <LanguageProvider>
           <AuthProvider>
-            <Application />
+            <NotificationRealtimeProvider>
+              <Application />
+            </NotificationRealtimeProvider>
           </AuthProvider>
         </LanguageProvider>
       </ThemeProvider>
