@@ -2,11 +2,12 @@ import { Ionicons } from '@expo/vector-icons';
 import { createBottomTabNavigator, type BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { useEffect, useRef, useState } from 'react';
-import { Animated, Keyboard, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Animated, Keyboard, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
+import { useNotificationRealtime } from '../context/NotificationRealtimeContext';
 import { useAppTheme } from '../context/ThemeContext';
 import { useReducedMotion } from '../hooks/useReducedMotion';
 import { CreateGroupScreen } from '../screens/groups/CreateGroupScreen';
@@ -39,6 +40,7 @@ const tabIcons: Record<keyof MainTabParamList, { active: keyof typeof Ionicons.g
 function FloatingTabBar({ state, descriptors, navigation }: BottomTabBarProps) {
   const { colors } = useAppTheme();
   const { t } = useLanguage();
+  const { unreadCount } = useNotificationRealtime();
   const styles = useThemedStyles(createStyles);
   const insets = useSafeAreaInsets();
   const reducedMotion = useReducedMotion();
@@ -91,7 +93,11 @@ function FloatingTabBar({ state, descriptors, navigation }: BottomTabBarProps) {
 
     return (
       <Pressable
-        accessibilityLabel={options?.tabBarAccessibilityLabel ?? route.name}
+        accessibilityLabel={
+          route.name === 'Notifications' && unreadCount > 0
+            ? t('home.openNotificationsUnread', { count: unreadCount })
+            : options?.tabBarAccessibilityLabel ?? route.name
+        }
         accessibilityRole="tab"
         accessibilityState={{ selected: focused }}
         key={route.key}
@@ -111,6 +117,11 @@ function FloatingTabBar({ state, descriptors, navigation }: BottomTabBarProps) {
           name={focused ? icons.active : icons.inactive}
           size={focused ? 23 : 22}
         />
+        {route.name === 'Notifications' && unreadCount > 0 ? (
+          <View style={styles.notificationBadge}>
+            <Text style={styles.notificationBadgeText}>{unreadCount > 99 ? '99+' : unreadCount}</Text>
+          </View>
+        ) : null}
         <View style={[styles.activeDot, focused && styles.activeDotVisible]} />
       </Pressable>
     );
@@ -214,6 +225,24 @@ function createStyles(colors: ThemeColors) {
     width: 3,
   },
   activeDotVisible: { opacity: 1, width: 14 },
+  notificationBadge: {
+    alignItems: 'center',
+    backgroundColor: colors.accent,
+    borderColor: colors.navigationSurface,
+    borderRadius: radius.pill,
+    borderWidth: 2,
+    minWidth: 20,
+    paddingHorizontal: 4,
+    position: 'absolute',
+    right: 4,
+    top: 5,
+  },
+  notificationBadgeText: {
+    color: colors.onSticker,
+    fontSize: 10,
+    fontWeight: '900',
+    lineHeight: 14,
+  },
   qrButton: {
     alignItems: 'center',
     backgroundColor: colors.primary,

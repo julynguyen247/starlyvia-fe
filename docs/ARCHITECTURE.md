@@ -26,7 +26,7 @@ flowchart LR
 
     User --> App
     App <-->|JWT session| Secure
-    App -->|HTTPS / REST + Bearer JWT| Gateway
+    App -->|HTTPS REST + WebSocket / Bearer JWT| Gateway
     Gateway --> Services
 ```
 
@@ -167,6 +167,8 @@ Domain services keep endpoint knowledge out of UI code:
 
 Screens fetch again on focus when another screen can mutate their data. Pull-to-refresh is available on server-backed primary views. Notifications use backend pagination and `FlatList`; place autocomplete debounces input and ignores stale results.
 
+The authenticated app also maintains one native WebSocket connection to `/api/v1/notifications/ws`. New notification messages update the shared unread count and the visible inbox immediately. A successful connection or reconnect refreshes the REST unread count, keeping the durable inbox authoritative when best-effort socket delivery is interrupted.
+
 ## 8. State ownership
 
 | State | Owner | Reason |
@@ -207,7 +209,7 @@ Only the gateway URL is a public build-time value. Geoapify, OpenRouteService, J
 1. **No current-user plan listing.** The backend can retrieve one plan or list plans by group, but cannot list all plans created by the authenticated user. The mobile UI therefore creates plans inside groups so they remain discoverable. Add `GET /api/v1/plans` before surfacing solo plans.
 2. **No user search/profile lookup REST endpoint.** Group invitations accept only `inviteeId`, and member objects expose only UUIDs. The client clearly labels the UUID input and displays a shortened identifier for other members. A user directory endpoint should replace this UX.
 3. **No group update/delete endpoint.** The client does not show controls the backend cannot fulfill.
-4. **No push registration or realtime stream.** Notifications refresh on focus, pull, and pagination. Push tokens and delivery require backend work.
+4. **No background push registration.** Realtime notifications use a foreground native WebSocket and do not wake a suspended or terminated app. Push tokens and platform delivery still require backend work. The Expo web target falls back to REST because browser WebSockets cannot attach the existing bearer handshake header.
 5. **The place map is a custom native module.** Place selection uses MapLibre Native with OpenFreeMap vector styles and visible OpenStreetMap attribution. It requires no client map key, but it cannot run inside Expo Go; Android and iOS use development or release builds configured by the MapLibre Expo plugin. Geoapify place search remains backend-only. Route geometry is retained but is not yet drawn on the map.
 6. **No refresh token.** A rejected or expired JWT signs the user out. A refresh-token rotation API is required for uninterrupted long-lived sessions.
 

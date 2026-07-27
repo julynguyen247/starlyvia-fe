@@ -187,12 +187,17 @@ export type Notification = {
   message: string;
   resourceType: string | null;
   resourceId: string | null;
-  sourceEventId: string;
-  sourceTopic: string;
+  sourceEventId: string | null;
+  sourceTopic: string | null;
   status: NotificationStatus;
   createdAt: string;
   updatedAt: string;
   readAt: string | null;
+};
+
+export type NotificationRealtimeMessage = {
+  type: 'NOTIFICATION_CREATED';
+  notification: Notification;
 };
 
 export type Page<T> = {
