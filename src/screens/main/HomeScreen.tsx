@@ -346,7 +346,7 @@ function createStyles(colors: ThemeColors) {
   quickActionPressed: { opacity: 0.86, transform: [{ translateY: 2 }, { scale: 0.97 }] },
   quickActions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   quickIcon: { alignItems: 'center', borderRadius: radius.pill, height: 52, justifyContent: 'center', width: 52 },
-  quickIconDark: { backgroundColor: colors.primaryDark },
+  quickIconDark: { backgroundColor: colors.primaryDark, borderColor: colors.white, borderWidth: 2 },
   quickIconGreen: { backgroundColor: colors.accentSoft, borderColor: colors.accent, borderWidth: 2 },
   quickIconOrange: { backgroundColor: colors.primary },
   quickLabel: { color: colors.text, fontSize: typography.caption, fontWeight: '900', textAlign: 'center' },
