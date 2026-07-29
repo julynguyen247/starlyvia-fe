@@ -7,6 +7,7 @@ import { AuthProvider, useAuth } from './src/context/AuthContext';
 import { LanguageProvider, useLanguage } from './src/context/LanguageContext';
 import { NotificationRealtimeProvider } from './src/context/NotificationRealtimeContext';
 import { ThemeProvider, useAppTheme } from './src/context/ThemeContext';
+import { ToastProvider } from './src/context/ToastContext';
 import { RootNavigator } from './src/navigation/RootNavigator';
 
 function Application() {
@@ -39,11 +40,13 @@ export default function App() {
     <SafeAreaProvider>
       <ThemeProvider>
         <LanguageProvider>
-          <AuthProvider>
-            <NotificationRealtimeProvider>
-              <Application />
-            </NotificationRealtimeProvider>
-          </AuthProvider>
+          <ToastProvider>
+            <AuthProvider>
+              <NotificationRealtimeProvider>
+                <Application />
+              </NotificationRealtimeProvider>
+            </AuthProvider>
+          </ToastProvider>
         </LanguageProvider>
       </ThemeProvider>
     </SafeAreaProvider>

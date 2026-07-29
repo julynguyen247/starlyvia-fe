@@ -21,7 +21,10 @@
         "foregroundImage": "./assets/illustrations/launch-mark.png",
         "backgroundColor": "#251C2D"
       },
-      "package": "com.starlyvia.mobile"
+      "package": "com.starlyvia.mobile",
+      "permissions": [
+        "SCHEDULE_EXACT_ALARM"
+      ]
     },
     "androidStatusBar": {
       "backgroundColor": "#121114",
@@ -29,7 +32,22 @@
     },
     "plugins": [
       "expo-secure-store",
-      "@maplibre/maplibre-react-native"
+      "@maplibre/maplibre-react-native",
+      [
+        "expo-notifications",
+        {
+          "color": "#8B3FD7",
+          "defaultChannel": "trip-reminders"
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Cho phép Starlyvia dùng camera để quét mã QR chuyến đi.",
+          "recordAudioAndroid": false,
+          "barcodeScannerEnabled": true
+        }
+      ]
     ]
   }
 }

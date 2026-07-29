@@ -6,26 +6,25 @@ import { useLanguage } from '../context/LanguageContext';
 import { fontFamilies, radius, spacing, stickerPalette, stickerShadows, typography, type ThemeColors } from '../theme/tokens';
 import { useThemedStyles } from '../theme/useThemedStyles';
 import type { Group } from '../types/api';
+import { toTravelPartyType, type TravelPartyType } from '../utils/travelParty';
 
-const groupIcons: Record<Group['type'], keyof typeof Ionicons.glyphMap> = {
-  SOLO: 'person-outline',
-  COUPLE: 'heart-outline',
-  FRIENDS: 'people-outline',
-  FAMILY: 'home-outline',
-  DOUBLE_DATE: 'wine-outline',
-  CUSTOM: 'sparkles-outline',
+const travelPartyIcons: Record<TravelPartyType, keyof typeof Ionicons.glyphMap> = {
+  INDIVIDUAL: 'person-outline',
+  GROUP: 'people-outline',
 };
 
 export function GroupCard({ group, onPress }: { group: Group; onPress: () => void }) {
   const { colors, resolvedScheme } = useAppTheme();
   const { t } = useLanguage();
   const styles = useThemedStyles(createStyles);
-  const groupTypeLabel = t(`group.${group.type}`);
+  const travelParty = toTravelPartyType(group.type);
+  const travelPartyLabel = t(`travelParty.${travelParty}`);
+  const travelPartyIcon = travelPartyIcons[travelParty];
   const usesStickerSurface = resolvedScheme === 'dark';
 
   return (
     <Pressable
-      accessibilityLabel={`${group.name}. ${groupTypeLabel}. ${group.description ? `${group.description}. ` : ''}${t('card.openCircle')}`}
+      accessibilityLabel={`${group.name}. ${travelPartyLabel}. ${group.description ? `${group.description}. ` : ''}${t('card.openCircle')}`}
       accessibilityRole="button"
       onPress={onPress}
       style={({ pressed }) => [
@@ -37,9 +36,9 @@ export function GroupCard({ group, onPress }: { group: Group; onPress: () => voi
       <View style={styles.topRow}>
         <View style={styles.typeSticker}>
           <View style={styles.typeIcon}>
-            <Ionicons color={colors.onSticker} name={groupIcons[group.type]} size={14} />
+            <Ionicons color={colors.onSticker} name={travelPartyIcon} size={14} />
           </View>
-          <Text style={styles.typeLabel}>{groupTypeLabel}</Text>
+          <Text style={styles.typeLabel}>{travelPartyLabel}</Text>
         </View>
         <View style={styles.arrowWell}>
           <Ionicons color={colors.onSticker} name="open-outline" size={19} />
@@ -47,16 +46,16 @@ export function GroupCard({ group, onPress }: { group: Group; onPress: () => voi
       </View>
       <View style={styles.body}>
         <View style={styles.copy}>
-          <Text style={[styles.eyebrow, usesStickerSurface && styles.copyMutedDark]}>{t('card.travelCircle')}</Text>
+          <Text style={[styles.eyebrow, usesStickerSurface && styles.copyMutedDark]}>{travelPartyLabel}</Text>
           <Text numberOfLines={2} style={[styles.name, usesStickerSurface && styles.copyDark]}>{group.name}</Text>
           <Text numberOfLines={2} style={[styles.description, usesStickerSurface && styles.copyMutedDark]}>
-            {group.description || t('card.defaultGroup', { type: groupTypeLabel })}
+            {group.description || t('card.defaultGroup', { type: travelPartyLabel })}
           </Text>
         </View>
         <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.iconStack}>
           <View style={styles.iconBackplate} />
           <View style={styles.iconSticker}>
-            <Ionicons color={colors.onSticker} name={groupIcons[group.type]} size={37} />
+            <Ionicons color={colors.onSticker} name={travelPartyIcon} size={37} />
           </View>
           <View style={styles.miniSticker}>
             <Ionicons color={colors.onSticker} name="airplane" size={14} />
@@ -94,7 +93,7 @@ function createStyles(colors: ThemeColors) {
   copyDark: { color: colors.onSticker },
   copyMutedDark: { color: colors.onStickerMuted },
   description: { color: colors.textMuted, fontSize: typography.small, fontWeight: '600', lineHeight: 20 },
-  eyebrow: { color: colors.textMuted, fontFamily: fontFamilies.label, fontSize: typography.caption, fontWeight: '900', letterSpacing: 1 },
+  eyebrow: { color: colors.textMuted, fontFamily: fontFamilies.label, fontSize: typography.caption, fontWeight: '900', letterSpacing: 1, textTransform: 'uppercase' },
   iconBackplate: {
     backgroundColor: colors.primary,
     borderRadius: radius.lg,

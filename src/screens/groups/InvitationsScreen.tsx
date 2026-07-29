@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Alert, FlatList, StyleSheet, Text, View } from 'react-native';
+import { FlatList, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppButton } from '../../components/AppButton';
@@ -10,6 +10,7 @@ import { ScreenIntro } from '../../components/ScreenIntro';
 import { StateView } from '../../components/StateView';
 import { useLanguage } from '../../context/LanguageContext';
 import { useAppTheme } from '../../context/ThemeContext';
+import { useToast } from '../../context/ToastContext';
 import { getErrorMessage } from '../../services/apiClient';
 import { groupService } from '../../services/groupService';
 import { radius, shadows, spacing, stickerShadows, typography, type ThemeColors } from '../../theme/tokens';
@@ -20,6 +21,7 @@ import { relativeTime } from '../../utils/format';
 export function InvitationsScreen() {
   const { colors } = useAppTheme();
   const { locale, t } = useLanguage();
+  const { showToast } = useToast();
   const styles = useThemedStyles(createStyles);
   const insets = useSafeAreaInsets();
   const [invitations, setInvitations] = useState<GroupInvitation[]>([]);
@@ -69,13 +71,14 @@ export function InvitationsScreen() {
       if (accept) await groupService.acceptInvitation(invitation.id);
       else await groupService.rejectInvitation(invitation.id);
       setInvitations((current) => current.filter((item) => item.id !== invitation.id));
-      AccessibilityInfo.announceForAccessibility(
+      showToast(
         accept
           ? t('invites.joined', { name: invitation.group.name })
           : t('invites.declined', { name: invitation.group.name }),
+        { tone: 'success' },
       );
     } catch (responseError) {
-      Alert.alert(t('invites.updateError'), getErrorMessage(responseError));
+      showToast(`${t('invites.updateError')}: ${getErrorMessage(responseError)}`, { tone: 'error' });
     } finally {
       busyRef.current = false;
       setBusyId(null);

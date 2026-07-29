@@ -8,32 +8,30 @@ import { Screen } from '../../components/Screen';
 import { ScreenIntro } from '../../components/ScreenIntro';
 import { useLanguage } from '../../context/LanguageContext';
 import { useAppTheme } from '../../context/ThemeContext';
+import { useToast } from '../../context/ToastContext';
 import { getErrorMessage } from '../../services/apiClient';
 import { groupService } from '../../services/groupService';
 import { radius, spacing, typography, type ThemeColors } from '../../theme/tokens';
 import { useThemedStyles } from '../../theme/useThemedStyles';
-import type { GroupType } from '../../types/api';
 import type { RootScreenProps } from '../../types/navigation';
+import { toGroupType, type TravelPartyType } from '../../utils/travelParty';
 
-const groupTypes: {
+const travelPartyTypes: {
   icon: keyof typeof Ionicons.glyphMap;
-  value: GroupType;
+  value: TravelPartyType;
 }[] = [
-  { icon: 'people-outline', value: 'FRIENDS' },
-  { icon: 'home-outline', value: 'FAMILY' },
-  { icon: 'heart-outline', value: 'COUPLE' },
-  { icon: 'wine-outline', value: 'DOUBLE_DATE' },
-  { icon: 'person-outline', value: 'SOLO' },
-  { icon: 'sparkles-outline', value: 'CUSTOM' },
+  { icon: 'person-outline', value: 'INDIVIDUAL' },
+  { icon: 'people-outline', value: 'GROUP' },
 ];
 
 export function CreateGroupScreen({ navigation }: RootScreenProps<'CreateGroup'>) {
   const { colors } = useAppTheme();
   const { t } = useLanguage();
+  const { showToast } = useToast();
   const styles = useThemedStyles(createStyles);
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
-  const [type, setType] = useState<GroupType>('FRIENDS');
+  const [travelParty, setTravelParty] = useState<TravelPartyType>('GROUP');
   const [nameError, setNameError] = useState<string>();
   const [submitError, setSubmitError] = useState<string>();
   const [submitting, setSubmitting] = useState(false);
@@ -50,8 +48,9 @@ export function CreateGroupScreen({ navigation }: RootScreenProps<'CreateGroup'>
       const group = await groupService.create({
         description: description.trim() || undefined,
         name: name.trim(),
-        type,
+        type: toGroupType(travelParty),
       });
+      showToast(t('createGroup.created', { name: group.name }), { tone: 'success' });
       navigation.replace('GroupDetail', { groupId: group.id });
     } catch (error) {
       setSubmitError(getErrorMessage(error));
@@ -63,15 +62,58 @@ export function CreateGroupScreen({ navigation }: RootScreenProps<'CreateGroup'>
   return (
     <Screen safeTop={false}>
       <ScreenIntro
-        scene="crew"
+        icon={travelParty === 'INDIVIDUAL' ? 'person-outline' : 'people-outline'}
         subtitle={t('createGroup.subtitle')}
         title={t('createGroup.title')}
       />
+      <View style={styles.field}>
+        <Text style={styles.label}>{t('createGroup.type')}</Text>
+        <View style={styles.choices}>
+          {travelPartyTypes.map((item) => (
+            <Pressable
+              accessibilityLabel={t('createGroup.typeLabel', { type: t(`travelParty.${item.value}`) })}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: travelParty === item.value, disabled: submitting }}
+              disabled={submitting}
+              key={item.value}
+              onPress={() => {
+                setTravelParty(item.value);
+                setSubmitError(undefined);
+              }}
+              style={({ pressed }) => [
+                styles.choice,
+                travelParty === item.value && styles.choiceSelected,
+                pressed && styles.choicePressed,
+                submitting && styles.choiceDisabled,
+              ]}
+            >
+              <View style={[styles.choiceIcon, travelParty === item.value && styles.choiceIconSelected]}>
+                <Ionicons
+                  color={travelParty === item.value ? colors.onPrimary : colors.primary}
+                  name={item.icon}
+                  size={23}
+                />
+              </View>
+              <View style={styles.choiceCopy}>
+                <Text style={[styles.choiceLabel, travelParty === item.value && styles.choiceLabelSelected]}>
+                  {t(`travelParty.${item.value}`)}
+                </Text>
+                <Text style={styles.choiceDescription}>
+                  {t(`travelPartyDescription.${item.value}`)}
+                </Text>
+              </View>
+              {travelParty === item.value ? (
+                <Ionicons color={colors.primary} name="checkmark-circle" size={21} />
+              ) : null}
+            </Pressable>
+          ))}
+        </View>
+      </View>
       <AppInput
         autoCapitalize="words"
         editable={!submitting}
         error={nameError}
-        icon="people-outline"
+        icon={travelParty === 'INDIVIDUAL' ? 'person-outline' : 'people-outline'}
         label={t('createGroup.name')}
         maxLength={80}
         onChangeText={(value) => {
@@ -96,44 +138,6 @@ export function CreateGroupScreen({ navigation }: RootScreenProps<'CreateGroup'>
         placeholder={t('createGroup.descriptionPlaceholder')}
         value={description}
       />
-      <View style={styles.field}>
-        <Text style={styles.label}>{t('createGroup.type')}</Text>
-        <View style={styles.choices}>
-          {groupTypes.map((item) => (
-            <Pressable
-              accessibilityLabel={t('createGroup.typeLabel', { type: t(`group.${item.value}`) })}
-              accessibilityRole="radio"
-              accessibilityState={{ checked: type === item.value, disabled: submitting }}
-              disabled={submitting}
-              key={item.value}
-              onPress={() => {
-                setType(item.value);
-                setSubmitError(undefined);
-              }}
-              style={({ pressed }) => [
-                styles.choice,
-                type === item.value && styles.choiceSelected,
-                pressed && styles.choicePressed,
-                submitting && styles.choiceDisabled,
-              ]}
-            >
-              <View style={[styles.choiceIcon, type === item.value && styles.choiceIconSelected]}>
-                <Ionicons
-                  color={type === item.value ? colors.onPrimary : colors.primary}
-                  name={item.icon}
-                  size={21}
-                />
-              </View>
-              <Text style={[styles.choiceLabel, type === item.value && styles.choiceLabelSelected]}>
-                {t(`group.${item.value}`)}
-              </Text>
-              {type === item.value ? (
-                <Ionicons color={colors.primary} name="checkmark-circle" size={20} />
-              ) : null}
-            </Pressable>
-          ))}
-        </View>
-      </View>
       {submitError ? (
         <View accessibilityLiveRegion="assertive" style={styles.errorNotice}>
           <Ionicons color={colors.dangerText} name="alert-circle-outline" size={21} />
@@ -150,48 +154,50 @@ export function CreateGroupScreen({ navigation }: RootScreenProps<'CreateGroup'>
 
 function createStyles(colors: ThemeColors) {
   return StyleSheet.create({
-  choice: {
-    alignItems: 'center',
-    backgroundColor: colors.surfaceWarm,
-    borderColor: colors.border,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    flexBasis: 145,
-    flexDirection: 'row',
-    flexGrow: 1,
-    gap: spacing.sm,
-    minHeight: 58,
-    padding: spacing.sm,
-  },
-  choiceDisabled: { opacity: 0.58 },
-  choiceIcon: {
-    alignItems: 'center',
-    backgroundColor: colors.primarySoft,
-    borderRadius: radius.sm,
-    height: 38,
-    justifyContent: 'center',
-    width: 38,
-  },
-  choiceIconSelected: { backgroundColor: colors.primary },
-  choiceLabel: { color: colors.text, flex: 1, fontSize: typography.small, fontWeight: '800' },
-  choiceLabelSelected: { color: colors.text },
-  choicePressed: { opacity: 0.8, transform: [{ scale: 0.98 }] },
-  choiceSelected: { backgroundColor: colors.primarySoft, borderColor: colors.primary },
-  choices: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  errorCopy: { flex: 1, gap: spacing.xs },
-  errorMessage: { color: colors.dangerText, fontSize: typography.small, lineHeight: 20 },
-  errorNotice: {
-    alignItems: 'flex-start',
-    backgroundColor: colors.dangerSoft,
-    borderColor: colors.danger,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    flexDirection: 'row',
-    gap: spacing.sm,
-    padding: spacing.md,
-  },
-  errorTitle: { color: colors.dangerText, fontSize: typography.small, fontWeight: '800' },
-  field: { gap: spacing.sm },
-  label: { color: colors.text, fontSize: typography.small, fontWeight: '700' },
+    choice: {
+      alignItems: 'center',
+      backgroundColor: colors.surfaceWarm,
+      borderColor: colors.border,
+      borderRadius: radius.md,
+      borderWidth: 1,
+      flexBasis: 250,
+      flexDirection: 'row',
+      flexGrow: 1,
+      gap: spacing.sm,
+      minHeight: 58,
+      padding: spacing.sm,
+    },
+    choiceDisabled: { opacity: 0.58 },
+    choiceCopy: { flex: 1, gap: 2 },
+    choiceDescription: { color: colors.textMuted, fontSize: typography.caption, lineHeight: 17 },
+    choiceIcon: {
+      alignItems: 'center',
+      backgroundColor: colors.primarySoft,
+      borderRadius: radius.sm,
+      height: 38,
+      justifyContent: 'center',
+      width: 38,
+    },
+    choiceIconSelected: { backgroundColor: colors.primary },
+    choiceLabel: { color: colors.text, fontSize: typography.body, fontWeight: '800' },
+    choiceLabelSelected: { color: colors.text },
+    choicePressed: { opacity: 0.8, transform: [{ scale: 0.98 }] },
+    choiceSelected: { backgroundColor: colors.primarySoft, borderColor: colors.primary },
+    choices: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+    errorCopy: { flex: 1, gap: spacing.xs },
+    errorMessage: { color: colors.dangerText, fontSize: typography.small, lineHeight: 20 },
+    errorNotice: {
+      alignItems: 'flex-start',
+      backgroundColor: colors.dangerSoft,
+      borderColor: colors.danger,
+      borderRadius: radius.md,
+      borderWidth: 1,
+      flexDirection: 'row',
+      gap: spacing.sm,
+      padding: spacing.md,
+    },
+    errorTitle: { color: colors.dangerText, fontSize: typography.small, fontWeight: '800' },
+    field: { gap: spacing.sm },
+    label: { color: colors.text, fontSize: typography.small, fontWeight: '700' },
   });
 }

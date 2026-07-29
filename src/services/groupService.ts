@@ -1,4 +1,11 @@
-import type { Group, GroupInvitation, GroupMember, GroupType } from '../types/api';
+import type {
+  Group,
+  GroupInvitation,
+  GroupJoinCode,
+  GroupJoinPreview,
+  GroupMember,
+  GroupType,
+} from '../types/api';
 import { request } from './apiClient';
 
 export const groupService = {
@@ -13,6 +20,19 @@ export const groupService = {
   },
   members(groupId: string) {
     return request<GroupMember[]>(`/api/v1/groups/${groupId}/members`);
+  },
+  getOrCreateJoinCode(groupId: string) {
+    return request<GroupJoinCode>(`/api/v1/groups/${groupId}/join-code`, {
+      method: 'POST',
+    });
+  },
+  previewJoinCode(token: string) {
+    return request<GroupJoinPreview>(`/api/v1/groups/join-code/${encodeURIComponent(token)}`);
+  },
+  joinByCode(token: string) {
+    return request<GroupMember>(`/api/v1/groups/join-code/${encodeURIComponent(token)}/accept`, {
+      method: 'POST',
+    });
   },
   invite(groupId: string, inviteeId: string) {
     return request<GroupInvitation>(`/api/v1/groups/${groupId}/invitations`, {

@@ -205,6 +205,7 @@ export function HomeScreen({ navigation }: TabScreenProps<'Home'>) {
         description={t('home.heroDescription')}
         title={t('home.heroTitle')}
         visual={<TravelGlobe3D active={isFocused} />}
+        visualFullWidth
       >
         <AppButton
           compact
@@ -306,7 +307,7 @@ function createStyles(colors: ThemeColors) {
   greeting: { flex: 1, gap: 2 },
   header: { alignItems: 'center', flexDirection: 'row', gap: spacing.md },
   heroAction: {
-    alignSelf: 'flex-start',
+    alignSelf: 'stretch',
   },
   name: { color: colors.text, fontSize: typography.heading, fontWeight: '900' },
   notificationButton: {

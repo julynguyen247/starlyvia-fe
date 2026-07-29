@@ -7,6 +7,7 @@ import { AppButton } from '../../components/AppButton';
 import { Avatar } from '../../components/Avatar';
 import { Chip } from '../../components/Chip';
 import { GroupInviteByIdCard } from '../../components/GroupInviteByIdCard';
+import { GroupJoinQrCard } from '../../components/GroupJoinQrCard';
 import { PlanCard } from '../../components/PlanCard';
 import { PlayfulHero } from '../../components/PlayfulHero';
 import { Screen } from '../../components/Screen';
@@ -15,6 +16,7 @@ import { StateView } from '../../components/StateView';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { useAppTheme } from '../../context/ThemeContext';
+import { useToast } from '../../context/ToastContext';
 import { getErrorMessage } from '../../services/apiClient';
 import { groupService } from '../../services/groupService';
 import { planService } from '../../services/planService';
@@ -26,9 +28,10 @@ import {
   type ThemeColors,
 } from '../../theme/tokens';
 import { useThemedStyles } from '../../theme/useThemedStyles';
-import type { Group, GroupMember, Plan } from '../../types/api';
+import type { Group, GroupJoinCode, GroupMember, Plan } from '../../types/api';
 import type { RootScreenProps } from '../../types/navigation';
 import { formatDate } from '../../utils/format';
+import { toTravelPartyType } from '../../utils/travelParty';
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -56,6 +59,7 @@ function InlineLoadNotice({ message, onRetry }: InlineLoadNoticeProps) {
 export function GroupDetailScreen({ navigation, route }: RootScreenProps<'GroupDetail'>) {
   const { colors } = useAppTheme();
   const { locale, t } = useLanguage();
+  const { showToast } = useToast();
   const styles = useThemedStyles(createStyles);
   const { user } = useAuth();
   const { groupId } = route.params;
@@ -63,17 +67,22 @@ export function GroupDetailScreen({ navigation, route }: RootScreenProps<'GroupD
   const [group, setGroup] = useState<Group | null>(null);
   const [members, setMembers] = useState<GroupMember[]>([]);
   const [plans, setPlans] = useState<Plan[]>([]);
+  const [joinCode, setJoinCode] = useState<GroupJoinCode | null>(null);
   const [inviteeId, setInviteeId] = useState('');
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [joinCodeLoading, setJoinCodeLoading] = useState(false);
   const [inviting, setInviting] = useState(false);
   const [removingMemberId, setRemovingMemberId] = useState<string | null>(null);
   const [deletingGroup, setDeletingGroup] = useState(false);
   const [groupError, setGroupError] = useState<string | null>(null);
   const [membersError, setMembersError] = useState<string | null>(null);
   const [plansError, setPlansError] = useState<string | null>(null);
+  const [joinCodeError, setJoinCodeError] = useState<string>();
   const [inviteError, setInviteError] = useState<string>();
-  const [inviteSuccess, setInviteSuccess] = useState<string>();
+  const currentMember = members.find((member) => member.userId === user?.userId);
+  const canManage = currentMember?.role === 'OWNER' || currentMember?.role === 'ADMIN';
+  const isOwner = currentMember?.role === 'OWNER';
 
   const load = useCallback(async (asRefresh = false) => {
     if (asRefresh) {
@@ -120,22 +129,37 @@ export function GroupDetailScreen({ navigation, route }: RootScreenProps<'GroupD
 
   useFocusEffect(useCallback(() => { void load(); }, [load]));
 
+  const loadJoinCode = useCallback(async () => {
+    setJoinCodeLoading(true);
+    setJoinCodeError(undefined);
+    setJoinCode(null);
+    try {
+      setJoinCode(await groupService.getOrCreateJoinCode(groupId));
+    } catch {
+      setJoinCodeError(t('groupDetail.qrError'));
+    } finally {
+      setJoinCodeLoading(false);
+    }
+  }, [groupId, t]);
+
+  useFocusEffect(useCallback(() => {
+    if (canManage && group?.type !== 'SOLO') void loadJoinCode();
+  }, [canManage, group?.type, loadJoinCode]));
+
   async function invite() {
     const value = inviteeId.trim();
     if (!uuidPattern.test(value)) {
       setInviteError(t('groupDetail.uuidError'));
-      setInviteSuccess(undefined);
       return;
     }
     if (inviting || removingMemberId || deletingGroup) return;
 
     setInviteError(undefined);
-    setInviteSuccess(undefined);
     setInviting(true);
     try {
       await groupService.invite(groupId, value);
       setInviteeId('');
-      setInviteSuccess(t('groupDetail.inviteSuccess'));
+      showToast(t('groupDetail.inviteSuccess'), { tone: 'success' });
     } catch (inviteFailure) {
       setInviteError(getErrorMessage(inviteFailure));
     } finally {
@@ -160,8 +184,9 @@ export function GroupDetailScreen({ navigation, route }: RootScreenProps<'GroupD
           try {
             await groupService.removeMember(groupId, member.userId);
             setMembers((current) => current.filter((item) => item.id !== member.id));
+            showToast(t('groupDetail.removed', { name: memberName }), { tone: 'success' });
           } catch (removeError) {
-            Alert.alert(t('groupDetail.removeError'), getErrorMessage(removeError));
+            showToast(`${t('groupDetail.removeError')}: ${getErrorMessage(removeError)}`, { tone: 'error' });
           } finally {
             setRemovingMemberId(null);
           }
@@ -185,9 +210,10 @@ export function GroupDetailScreen({ navigation, route }: RootScreenProps<'GroupD
             setDeletingGroup(true);
             try {
               await groupService.delete(groupId);
+              showToast(t('groupDetail.deleted', { name: group.name }), { tone: 'success' });
               navigation.goBack();
             } catch (deleteError) {
-              Alert.alert(t('groupDetail.deleteError'), getErrorMessage(deleteError));
+              showToast(`${t('groupDetail.deleteError')}: ${getErrorMessage(deleteError)}`, { tone: 'error' });
               setDeletingGroup(false);
             }
           },
@@ -219,23 +245,30 @@ export function GroupDetailScreen({ navigation, route }: RootScreenProps<'GroupD
     );
   }
 
-  const currentMember = members.find((member) => member.userId === user?.userId);
-  const canManage = currentMember?.role === 'OWNER' || currentMember?.role === 'ADMIN';
-  const isOwner = currentMember?.role === 'OWNER';
+  const travelParty = toTravelPartyType(group.type);
+  const isIndividual = travelParty === 'INDIVIDUAL';
   const mutationBusy = inviting || removingMemberId !== null || deletingGroup;
 
   return (
-    <Screen onRefresh={mutationBusy ? undefined : () => void load(true)} refreshing={refreshing} safeTop={false}>
+    <Screen
+      onRefresh={mutationBusy ? undefined : () => void load(true)}
+      refreshing={refreshing}
+      safeTop={false}
+    >
       <PlayfulHero
-        badge={<Chip label={t(`group.${group.type}`)} />}
+        badge={<Chip label={t(`travelParty.${travelParty}`)} />}
+        compact
         description={group.description || t('groupDetail.defaultDescription')}
         eyebrow={t('groupDetail.eyebrow')}
         scene="crew"
         title={group.name}
       >
-        <Text style={styles.created}>
-          {t('groupDetail.togetherSince', { date: formatDate(group.createdAt.slice(0, 10), locale) })}
-        </Text>
+        <View style={styles.createdRow}>
+          <Ionicons color={colors.heroTextSubtle} name="calendar-outline" size={18} />
+          <Text style={styles.created}>
+            {t('groupDetail.togetherSince', { date: formatDate(group.createdAt.slice(0, 10), locale) })}
+          </Text>
+        </View>
       </PlayfulHero>
 
       {groupError ? <InlineLoadNotice message={groupError} onRetry={() => void load()} /> : null}
@@ -267,68 +300,77 @@ export function GroupDetailScreen({ navigation, route }: RootScreenProps<'GroupD
         ) : null}
       </View>
 
-      <View style={styles.sectionGap}>
-        <SectionHeader title={membersError && !members.length ? t('groupDetail.travelers') : t('groupDetail.travelersCount', { count: members.length })} />
-        {membersError ? <InlineLoadNotice message={membersError} onRetry={() => void load()} /> : null}
-        {members.map((member) => {
-          const memberName = member.userId === user?.userId
-            ? (user.username || t('groupDetail.you'))
-            : t('groupDetail.traveler', { id: member.userId.slice(0, 8) });
-          const canRemove = canManage
-            && member.role !== 'OWNER'
-            && member.userId !== user?.userId;
+      {!isIndividual ? (
+        <View style={styles.sectionGap}>
+          <SectionHeader title={membersError && !members.length ? t('groupDetail.travelers') : t('groupDetail.travelersCount', { count: members.length })} />
+          {membersError ? <InlineLoadNotice message={membersError} onRetry={() => void load()} /> : null}
+          {members.map((member) => {
+            const memberName = member.userId === user?.userId
+              ? (user.username || t('groupDetail.you'))
+              : t('groupDetail.traveler', { id: member.userId.slice(0, 8) });
+            const canRemove = canManage
+              && member.role !== 'OWNER'
+              && member.userId !== user?.userId;
 
-          return (
-            <View key={member.id} style={styles.member}>
-              <View style={styles.memberIdentity}>
-                <Avatar name={memberName} size={46} />
-                <View style={styles.memberCopy}>
-                  <Text style={styles.memberName}>{memberName}</Text>
-                  <Text numberOfLines={1} style={styles.memberId}>{member.userId}</Text>
+            return (
+              <View key={member.id} style={styles.member}>
+                <View style={styles.memberIdentity}>
+                  <Avatar name={memberName} size={46} />
+                  <View style={styles.memberCopy}>
+                    <Text style={styles.memberName}>{memberName}</Text>
+                    <Text numberOfLines={1} style={styles.memberId}>{member.userId}</Text>
+                  </View>
+                </View>
+                <View style={styles.memberMeta}>
+                  <Chip label={t(`role.${member.role}`)} />
+                  {canRemove ? (
+                    <Pressable
+                      accessibilityLabel={t('groupDetail.removeLabel', { name: memberName })}
+                      accessibilityRole="button"
+                      accessibilityState={{ busy: removingMemberId === member.id, disabled: mutationBusy }}
+                      disabled={mutationBusy}
+                      onPress={() => confirmRemove(member)}
+                      style={({ pressed }) => [
+                        styles.removeMember,
+                        pressed && styles.removePressed,
+                        mutationBusy && styles.removeDisabled,
+                      ]}
+                    >
+                      <Ionicons
+                        color={colors.dangerText}
+                        name={removingMemberId === member.id ? 'hourglass-outline' : 'person-remove-outline'}
+                        size={21}
+                      />
+                    </Pressable>
+                  ) : null}
                 </View>
               </View>
-              <View style={styles.memberMeta}>
-                <Chip label={t(`role.${member.role}`)} />
-                {canRemove ? (
-                  <Pressable
-                    accessibilityLabel={t('groupDetail.removeLabel', { name: memberName })}
-                    accessibilityRole="button"
-                    accessibilityState={{ busy: removingMemberId === member.id, disabled: mutationBusy }}
-                    disabled={mutationBusy}
-                    onPress={() => confirmRemove(member)}
-                    style={({ pressed }) => [
-                      styles.removeMember,
-                      pressed && styles.removePressed,
-                      mutationBusy && styles.removeDisabled,
-                    ]}
-                  >
-                    <Ionicons
-                      color={colors.dangerText}
-                      name={removingMemberId === member.id ? 'hourglass-outline' : 'person-remove-outline'}
-                      size={21}
-                    />
-                  </Pressable>
-                ) : null}
-              </View>
-            </View>
-          );
-        })}
-      </View>
+            );
+          })}
+        </View>
+      ) : null}
 
-      {canManage && group.type !== 'SOLO' ? (
-        <GroupInviteByIdCard
-          disabled={removingMemberId !== null || deletingGroup}
-          error={inviteError}
-          loading={inviting}
-          onChangeValue={(value) => {
+      {canManage && !isIndividual ? (
+        <>
+          <GroupJoinQrCard
+            error={joinCodeError}
+            joinCode={joinCode}
+            loading={joinCodeLoading}
+            onRetry={() => void loadJoinCode()}
+          />
+
+          <GroupInviteByIdCard
+            disabled={removingMemberId !== null || deletingGroup}
+            error={inviteError}
+            loading={inviting}
+            onChangeValue={(value) => {
               setInviteeId(value);
               setInviteError(undefined);
-              setInviteSuccess(undefined);
-          }}
-          onSubmit={() => void invite()}
-          success={inviteSuccess}
-          value={inviteeId}
-        />
+            }}
+            onSubmit={() => void invite()}
+            value={inviteeId}
+          />
+        </>
       ) : null}
 
       {isOwner ? (
@@ -355,10 +397,11 @@ function createStyles(colors: ThemeColors) {
   return StyleSheet.create({
   created: {
     color: colors.heroTextSubtle,
+    flex: 1,
     fontSize: typography.caption,
     fontWeight: '700',
-    marginTop: spacing.sm,
   },
+  createdRow: { alignItems: 'center', flexDirection: 'row', gap: spacing.sm },
   dangerCopy: { gap: spacing.xs },
   dangerMessage: { color: colors.dangerText, fontSize: typography.small, lineHeight: 20 },
   dangerTitle: { color: colors.dangerText, fontSize: typography.body, fontWeight: '900' },

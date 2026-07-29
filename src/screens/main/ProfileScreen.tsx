@@ -1,43 +1,34 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { AppButton } from '../../components/AppButton';
-import { Avatar } from '../../components/Avatar';
 import { LanguageSwitcher } from '../../components/LanguageSwitcher';
 import { PlayfulHero } from '../../components/PlayfulHero';
 import { Screen } from '../../components/Screen';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { useAppTheme } from '../../context/ThemeContext';
-import { API_BASE_URL } from '../../services/apiClient';
+import { useToast } from '../../context/ToastContext';
 import { radius, spacing, typography, type ThemeColors, type ThemePreference } from '../../theme/tokens';
 
 export function ProfileScreen() {
   const { user, signOut } = useAuth();
   const { t } = useLanguage();
+  const { showToast } = useToast();
   const { colors, preference, resolvedScheme, setPreference } = useAppTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const [signingOut, setSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState<string | null>(null);
-  const [copyState, setCopyState] = useState<'idle' | 'copied' | 'error'>('idle');
-  const copyResetTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-
-  useEffect(() => () => {
-    if (copyResetTimer.current) clearTimeout(copyResetTimer.current);
-  }, []);
-
   async function copyUserId() {
     if (!user?.userId) return;
 
     try {
       await Clipboard.setStringAsync(user.userId);
-      setCopyState('copied');
-      if (copyResetTimer.current) clearTimeout(copyResetTimer.current);
-      copyResetTimer.current = setTimeout(() => setCopyState('idle'), 5000);
+      showToast(t('profile.idCopied'), { tone: 'success' });
     } catch {
-      setCopyState('error');
+      showToast(t('profile.copyIdError'), { tone: 'error' });
     }
   }
 
@@ -77,7 +68,7 @@ export function ProfileScreen() {
   return (
     <Screen>
       <PlayfulHero
-        badge={<Avatar name={travelerName} size={74} uri={user?.avatarUrl} />}
+        compact
         description={user?.email ?? t('profile.defaultDescription')}
         scene="welcome"
         title={travelerName}
@@ -153,35 +144,11 @@ export function ProfileScreen() {
           </View>
           <AppButton
             compact
-            icon={copyState === 'copied' ? 'checkmark-circle-outline' : 'copy-outline'}
-            label={copyState === 'copied' ? t('profile.idCopied') : t('profile.copyId')}
+            icon="copy-outline"
+            label={t('profile.copyId')}
             onPress={() => void copyUserId()}
             variant="secondary"
           />
-          {copyState === 'error' ? (
-            <Text accessibilityLiveRegion="assertive" accessibilityRole="alert" style={styles.copyError}>
-              {t('profile.copyIdError')}
-            </Text>
-          ) : null}
-        </View>
-        {__DEV__ ? (
-          <>
-            <View style={styles.divider} />
-            <View style={styles.row}>
-              <Text style={styles.label}>{t('profile.developmentApi')}</Text>
-              <Text numberOfLines={2} style={styles.apiValue}>{API_BASE_URL}</Text>
-            </View>
-          </>
-        ) : null}
-      </View>
-
-      <View style={styles.note}>
-        <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.noteIcon}>
-          <Ionicons color={colors.primary} name="shield-checkmark-outline" size={25} />
-        </View>
-        <View style={styles.noteCopy}>
-          <Text style={styles.noteTitle}>{t('profile.privacyTitle')}</Text>
-          <Text style={styles.noteText}>{t('profile.privacyText')}</Text>
         </View>
       </View>
 
@@ -195,7 +162,6 @@ export function ProfileScreen() {
 
 function createStyles(colors: ThemeColors) {
   return StyleSheet.create({
-    apiValue: { color: colors.text, flex: 1, flexShrink: 1, fontSize: typography.small, fontWeight: '700', minWidth: 160, textAlign: 'right' },
     bio: { color: colors.heroTextMuted, fontSize: typography.small, lineHeight: 21, maxWidth: 360 },
     card: { backgroundColor: colors.surface, borderColor: colors.border, borderRadius: radius.lg, borderWidth: 1, gap: spacing.lg, padding: spacing.lg },
     cardHeading: { alignItems: 'center', flexDirection: 'row', gap: spacing.md },
@@ -203,14 +169,8 @@ function createStyles(colors: ThemeColors) {
     cardIcon: { alignItems: 'center', backgroundColor: colors.primarySoft, borderRadius: radius.md, height: 48, justifyContent: 'center', width: 48 },
     cardSubtitle: { color: colors.textMuted, fontSize: typography.small, lineHeight: 20 },
     cardTitle: { color: colors.text, fontSize: typography.body, fontWeight: '800' },
-    copyError: { color: colors.dangerText, fontSize: typography.caption, lineHeight: 18 },
     divider: { backgroundColor: colors.border, height: StyleSheet.hairlineWidth },
     label: { color: colors.textMuted, fontSize: typography.small },
-    note: { alignItems: 'flex-start', backgroundColor: colors.primarySoft, borderRadius: radius.lg, flexDirection: 'row', gap: spacing.md, padding: spacing.lg },
-    noteCopy: { flex: 1, gap: spacing.sm },
-    noteIcon: { alignItems: 'center', backgroundColor: colors.surface, borderRadius: radius.md, height: 46, justifyContent: 'center', width: 46 },
-    noteText: { color: colors.textMuted, fontSize: typography.small, lineHeight: 21 },
-    noteTitle: { color: colors.text, fontSize: typography.body, fontWeight: '800' },
     pressed: { opacity: 0.76, transform: [{ scale: 0.98 }] },
     row: { alignItems: 'center', flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md, justifyContent: 'space-between' },
     signOutError: { backgroundColor: colors.dangerSoft, borderRadius: radius.md, color: colors.dangerText, fontSize: typography.small, lineHeight: 20, padding: spacing.md },

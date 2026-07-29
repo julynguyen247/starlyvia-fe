@@ -51,6 +51,8 @@ function messageForStatus(status: number): string {
       return 'We could not find what you were looking for.';
     case 409:
       return 'That change conflicts with existing information.';
+    case 410:
+      return 'This invitation has expired. Ask the trip owner for a new QR code.';
     case 503:
       return 'This service is temporarily unavailable.';
     default:

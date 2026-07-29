@@ -9,6 +9,7 @@ import { Screen } from '../../components/Screen';
 import { TravelScene } from '../../components/TravelScene';
 import { useLanguage } from '../../context/LanguageContext';
 import { useAppTheme } from '../../context/ThemeContext';
+import { useToast } from '../../context/ToastContext';
 import { getErrorMessage } from '../../services/apiClient';
 import { placeService } from '../../services/placeService';
 import { planService } from '../../services/planService';
@@ -56,6 +57,7 @@ export function AddStopScreen({ navigation, route }: RootScreenProps<'AddStop'>)
   const { planId, nextOrderIndex } = route.params;
   const { colors } = useAppTheme();
   const { t } = useLanguage();
+  const { showToast } = useToast();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const sessionToken = useMemo(createSessionId, []);
   const [pickerMode, setPickerMode] = useState<PickerMode>('map');
@@ -75,6 +77,7 @@ export function AddStopScreen({ navigation, route }: RootScreenProps<'AddStop'>)
   const [submitting, setSubmitting] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [nearbyError, setNearbyError] = useState<string | null>(null);
+  const [mapInteracting, setMapInteracting] = useState(false);
   const [completedQuery, setCompletedQuery] = useState<string | null>(null);
   const [errors, setErrors] = useState<Errors>({});
   const detailsRequestGeneration = useRef(0);
@@ -222,13 +225,14 @@ export function AddStopScreen({ navigation, route }: RootScreenProps<'AddStop'>)
 
     setSubmitting(true);
     try {
+      const stopName = selectedPlace?.name ?? query.trim();
       await planService.addStop(planId, {
         address: address.trim() || undefined,
         arrivalTime: `${arrivalTime}:00`,
         departureTime: `${departureTime}:00`,
         latitude: selectedCoordinate?.latitude,
         longitude: selectedCoordinate?.longitude,
-        name: selectedPlace?.name ?? query.trim(),
+        name: stopName,
         note: note.trim() || undefined,
         orderIndex: nextOrderIndex,
         phoneNumber: selectedPlace?.phoneNumber ?? undefined,
@@ -239,9 +243,10 @@ export function AddStopScreen({ navigation, route }: RootScreenProps<'AddStop'>)
         ratingCount: selectedPlace?.ratingCount ?? undefined,
         websiteUrl: selectedPlace?.websiteUrl ?? undefined,
       });
+      showToast(t('addStop.added', { name: stopName }), { tone: 'success' });
       navigation.goBack();
     } catch (error) {
-      Alert.alert(t('addStop.submitError'), getErrorMessage(error));
+      showToast(`${t('addStop.submitError')}: ${getErrorMessage(error)}`, { tone: 'error' });
     } finally {
       setSubmitting(false);
     }
@@ -287,7 +292,7 @@ export function AddStopScreen({ navigation, route }: RootScreenProps<'AddStop'>)
     && suggestions.length === 0;
 
   return (
-    <Screen safeTop={false}>
+    <Screen safeTop={false} scrollEnabled={!mapInteracting}>
       <View style={styles.hero}>
         <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.heroGlow} />
         <View style={styles.heroCopy}>
@@ -344,6 +349,7 @@ export function AddStopScreen({ navigation, route }: RootScreenProps<'AddStop'>)
         <View style={styles.mapSection}>
           <PlaceMapPicker
             nearbyPlaces={nearbyPlaces}
+            onInteractionChange={setMapInteracting}
             onSelectCoordinate={selectMapCoordinate}
             onSelectPlace={applyCatalogPlace}
             onViewportChange={updateMapViewport}

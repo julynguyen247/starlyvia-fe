@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
-import { Alert, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
 import { AppButton } from '../../components/AppButton';
 import { AppInput } from '../../components/AppInput';
@@ -10,6 +10,7 @@ import { Screen } from '../../components/Screen';
 import { ScreenIntro } from '../../components/ScreenIntro';
 import { useLanguage } from '../../context/LanguageContext';
 import { useAppTheme } from '../../context/ThemeContext';
+import { useToast } from '../../context/ToastContext';
 import { getErrorMessage } from '../../services/apiClient';
 import { planService } from '../../services/planService';
 import { radius, spacing, typography, type ThemeColors } from '../../theme/tokens';
@@ -30,6 +31,7 @@ function today(): string {
 export function CreatePlanScreen({ navigation, route }: RootScreenProps<'CreatePlan'>) {
   const { colors } = useAppTheme();
   const { t } = useLanguage();
+  const { showToast } = useToast();
   const styles = useThemedStyles(createStyles);
   const { groupId, groupName } = route.params;
   const [name, setName] = useState('');
@@ -67,9 +69,10 @@ export function CreatePlanScreen({ navigation, route }: RootScreenProps<'CreateP
         status,
         stops: [],
       });
+      showToast(t('createPlan.created'), { tone: 'success' });
       navigation.replace('PlanDetail', { planId: plan.id });
     } catch (error) {
-      Alert.alert(t('createPlan.submitError'), getErrorMessage(error));
+      showToast(`${t('createPlan.submitError')}: ${getErrorMessage(error)}`, { tone: 'error' });
     } finally {
       setSubmitting(false);
     }
