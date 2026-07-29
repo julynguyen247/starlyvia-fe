@@ -83,7 +83,7 @@ export function ProfileScreen() {
       <View style={styles.card}>
         <View style={styles.cardHeading}>
           <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.cardIcon}>
-            <Ionicons color={colors.primary} name="color-palette-outline" size={23} />
+            <Ionicons color={colors.primaryText} name="color-palette-outline" size={23} />
           </View>
           <View style={styles.cardHeadingCopy}>
             <Text accessibilityRole="header" style={styles.cardTitle}>{t('profile.appearanceTitle')}</Text>
@@ -123,7 +123,7 @@ export function ProfileScreen() {
       <View style={styles.card}>
         <View style={styles.cardHeading}>
           <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.cardIcon}>
-            <Ionicons color={colors.primary} name="compass-outline" size={23} />
+            <Ionicons color={colors.primaryText} name="compass-outline" size={23} />
           </View>
           <View style={styles.cardHeadingCopy}>
             <Text accessibilityRole="header" style={styles.cardTitle}>{t('profile.accountTitle')}</Text>

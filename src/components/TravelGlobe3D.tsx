@@ -191,10 +191,10 @@ export function TravelGlobe3D({ active, size = 164 }: Props) {
         pointerEvents="none"
         style={[
           styles.dragHint,
-          { backgroundColor: colors.primarySoft, borderColor: colors.primary },
+          { backgroundColor: colors.primarySoft, borderColor: colors.primaryText },
         ]}
       >
-        <Ionicons color={colors.primary} name="move-outline" size={15} />
+        <Ionicons color={colors.primaryText} name="move-outline" size={15} />
       </View>
     </View>
   );

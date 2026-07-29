@@ -51,7 +51,7 @@ Values below are written as **Light / Dark**.
 | Token family | Light / Dark | Use |
 | --- | --- | --- |
 | `primary` | `#8B3FD7` / `#984FE6` | One dominant action, active navigation, focus, progress, and selection |
-| `primaryText` | `#8B3FD7` / `#B98AFF` | Standalone purple links, values, and small labels on neutral surfaces |
+| `primaryText` | `#8B3FD7` / `#B98AFF` | Standalone purple content on neutral surfaces and icons on `primarySoft` |
 | `onPrimary` | `#FFFFFF` / `#FFFFFF` | Text and icons placed directly on `primary` |
 | `primaryDark` | `#EEE8F5` / `#251C2D` | Adaptive hero surface: pale lavender in light mode, deep plum in dark mode |
 | `primarySoft` | `#F2E6FC` / `#382447` | Selected rows, quiet badges, and low-emphasis purple regions |

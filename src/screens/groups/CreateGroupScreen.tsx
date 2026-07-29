@@ -89,7 +89,7 @@ export function CreateGroupScreen({ navigation }: RootScreenProps<'CreateGroup'>
             >
               <View style={[styles.choiceIcon, travelParty === item.value && styles.choiceIconSelected]}>
                 <Ionicons
-                  color={travelParty === item.value ? colors.onPrimary : colors.primary}
+                  color={travelParty === item.value ? colors.onPrimary : colors.primaryText}
                   name={item.icon}
                   size={23}
                 />
@@ -103,7 +103,7 @@ export function CreateGroupScreen({ navigation }: RootScreenProps<'CreateGroup'>
                 </Text>
               </View>
               {travelParty === item.value ? (
-                <Ionicons color={colors.primary} name="checkmark-circle" size={21} />
+                <Ionicons color={colors.primaryText} name="checkmark-circle" size={21} />
               ) : null}
             </Pressable>
           ))}

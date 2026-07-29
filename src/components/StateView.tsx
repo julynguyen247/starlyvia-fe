@@ -60,7 +60,7 @@ export function StateView({
         <TravelScene animated={resolvedKind === 'success'} scene={scene} size={presentation === 'screen' ? 180 : 138} />
       ) : !isLoading ? (
         <View style={styles.icon}>
-          <Ionicons color={colors.primary} name={icon} size={30} />
+          <Ionicons color={colors.primaryText} name={icon} size={30} />
         </View>
       ) : null}
       {isLoading ? <ActivityIndicator color={colors.primary} size="large" /> : null}

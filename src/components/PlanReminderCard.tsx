@@ -41,7 +41,7 @@ export function PlanReminderCard({
     <View style={styles.card}>
       <View style={styles.heading}>
         <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.icon}>
-          <Ionicons color={colors.primary} name="notifications-outline" size={23} />
+          <Ionicons color={colors.primaryText} name="notifications-outline" size={23} />
         </View>
         <View style={styles.headingCopy}>
           <Text accessibilityRole="header" style={styles.title}>{t('reminders.title')}</Text>

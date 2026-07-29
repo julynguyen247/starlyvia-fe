@@ -90,7 +90,7 @@ export function TravelScene({
     >
       {failed ? (
         <View style={styles.fallback}>
-          <Ionicons color={colors.primary} name="sparkles" size={Math.max(26, size * 0.28)} />
+          <Ionicons color={colors.primaryText} name="sparkles" size={Math.max(26, size * 0.28)} />
         </View>
       ) : (
         <Animated.Image

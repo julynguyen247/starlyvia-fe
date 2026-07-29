@@ -26,7 +26,7 @@ export function LanguageSwitcher({ compact = false }: { compact?: boolean }) {
             importantForAccessibility="no-hide-descendants"
             style={styles.icon}
           >
-            <Ionicons color={colors.primary} name="language-outline" size={23} />
+            <Ionicons color={colors.primaryText} name="language-outline" size={23} />
           </View>
           <View style={styles.copy}>
             <Text accessibilityRole="header" style={styles.title}>
