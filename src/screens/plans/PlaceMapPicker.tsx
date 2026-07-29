@@ -367,7 +367,7 @@ export function PlaceMapPicker({
 
       {mapFailed ? (
         <View accessibilityLiveRegion="polite" style={styles.failureCard}>
-          <Ionicons color={stickerPalette.coral} name="cloud-offline-outline" size={24} />
+          <Ionicons color={colors.danger} name="cloud-offline-outline" size={24} />
           <View style={styles.failureCopy}>
             <Text style={styles.failureTitle}>{t('map.failureTitle')}</Text>
             <Text style={styles.failureText}>{t('map.failureText')}</Text>

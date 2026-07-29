@@ -100,7 +100,7 @@ export const lightColors: ThemeColors = {
   navigationIcon: '#837C89',
   heroText: '#332A3B',
   heroTextMuted: '#665D6E',
-  heroTextSubtle: '#786F80',
+  heroTextSubtle: '#6D6475',
   heroDecoration: 'rgba(139, 63, 215, 0.14)',
   heroIconSurface: '#F2E6FC',
   white: '#FFFFFF',

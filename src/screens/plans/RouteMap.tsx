@@ -153,19 +153,23 @@ export function RouteMap({ geometry, onInteractionChange, showUserLocation = fal
 
         {showUserLocation ? <UserLocation accuracy heading minDisplacement={5} /> : null}
 
-        {locatedStops.map((stop, index) => (
-          <Marker
-            accessibilityLabel={t('plan.routeStopLabel', { index: index + 1, name: stop.name })}
-            anchor="center"
-            id={`route-stop-${stop.id}`}
-            key={stop.id}
-            lngLat={[stop.longitude, stop.latitude]}
-          >
-            <View style={[styles.marker, index === 0 && styles.startMarker, index === locatedStops.length - 1 && styles.endMarker]}>
-              <Text style={styles.markerText}>{index + 1}</Text>
-            </View>
-          </Marker>
-        ))}
+        {locatedStops.map((stop, index) => {
+          const isEndpoint = index === 0 || index === locatedStops.length - 1;
+
+          return (
+            <Marker
+              accessibilityLabel={t('plan.routeStopLabel', { index: index + 1, name: stop.name })}
+              anchor="center"
+              id={`route-stop-${stop.id}`}
+              key={stop.id}
+              lngLat={[stop.longitude, stop.latitude]}
+            >
+              <View style={[styles.marker, index === 0 && styles.startMarker, index === locatedStops.length - 1 && styles.endMarker]}>
+                <Text style={[styles.markerText, isEndpoint && styles.markerTextEndpoint]}>{index + 1}</Text>
+              </View>
+            </Marker>
+          );
+        })}
       </Map>
 
       {mapFailed ? (
@@ -211,6 +215,7 @@ function createStyles(colors: ThemeColors) {
     failureText: { color: colors.textMuted, flex: 1, fontSize: typography.caption, lineHeight: 17 },
     marker: { alignItems: 'center', backgroundColor: colors.primary, borderColor: colors.white, borderRadius: radius.pill, borderWidth: 2, height: 34, justifyContent: 'center', width: 34, ...shadows },
     markerText: { color: colors.onPrimary, fontSize: typography.caption, fontWeight: '900' },
+    markerTextEndpoint: { color: colors.onSticker },
     pressed: { opacity: 0.72, transform: [{ scale: 0.95 }] },
     shell: { backgroundColor: colors.primaryDark, borderColor: colors.border, borderRadius: radius.lg, borderWidth: 1, height: 330, overflow: 'hidden', position: 'relative' },
     startMarker: { backgroundColor: stickerPalette.green },
