@@ -4,15 +4,14 @@ import { useCallback, useRef, useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { AppButton } from '../../components/AppButton';
-import { AppInput } from '../../components/AppInput';
 import { Avatar } from '../../components/Avatar';
 import { Chip } from '../../components/Chip';
+import { GroupInviteByIdCard } from '../../components/GroupInviteByIdCard';
 import { PlanCard } from '../../components/PlanCard';
 import { PlayfulHero } from '../../components/PlayfulHero';
 import { Screen } from '../../components/Screen';
 import { SectionHeader } from '../../components/SectionHeader';
 import { StateView } from '../../components/StateView';
-import { TravelScene } from '../../components/TravelScene';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { useAppTheme } from '../../context/ThemeContext';
@@ -23,7 +22,6 @@ import {
   radius,
   shadows,
   spacing,
-  stickerShadows,
   typography,
   type ThemeColors,
 } from '../../theme/tokens';
@@ -129,6 +127,7 @@ export function GroupDetailScreen({ navigation, route }: RootScreenProps<'GroupD
       setInviteSuccess(undefined);
       return;
     }
+    if (inviting || removingMemberId || deletingGroup) return;
 
     setInviteError(undefined);
     setInviteSuccess(undefined);
@@ -226,7 +225,7 @@ export function GroupDetailScreen({ navigation, route }: RootScreenProps<'GroupD
   const mutationBusy = inviting || removingMemberId !== null || deletingGroup;
 
   return (
-    <Screen onRefresh={deletingGroup ? undefined : () => void load(true)} refreshing={refreshing} safeTop={false}>
+    <Screen onRefresh={mutationBusy ? undefined : () => void load(true)} refreshing={refreshing} safeTop={false}>
       <PlayfulHero
         badge={<Chip label={t(`group.${group.type}`)} />}
         description={group.description || t('groupDetail.defaultDescription')}
@@ -316,48 +315,20 @@ export function GroupDetailScreen({ navigation, route }: RootScreenProps<'GroupD
         })}
       </View>
 
-      {canManage ? (
-        <View style={styles.inviteCard}>
-          <View style={styles.inviteHeader}>
-            <TravelScene scene="invitation" size={96} style={styles.inviteScene} />
-            <View style={styles.inviteHeaderCopy}>
-              <Text style={styles.inviteEyebrow}>{t('groupDetail.passItOn')}</Text>
-              <Text style={styles.inviteTitle}>{t('groupDetail.inviteTitle')}</Text>
-              <Text style={styles.inviteCopy}>
-                {t('groupDetail.inviteCopy')}
-              </Text>
-            </View>
-          </View>
-          <AppInput
-            autoCapitalize="none"
-            autoCorrect={false}
-            editable={!mutationBusy}
-            error={inviteError}
-            icon="person-add-outline"
-            label={t('groupDetail.userId')}
-            onChangeText={(value) => {
+      {canManage && group.type !== 'SOLO' ? (
+        <GroupInviteByIdCard
+          disabled={removingMemberId !== null || deletingGroup}
+          error={inviteError}
+          loading={inviting}
+          onChangeValue={(value) => {
               setInviteeId(value);
               setInviteError(undefined);
               setInviteSuccess(undefined);
-            }}
-            placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
-            value={inviteeId}
-          />
-          {inviteSuccess ? (
-            <View accessibilityLiveRegion="polite" style={styles.inviteSuccess}>
-              <Ionicons color={colors.successText} name="checkmark-circle" size={20} />
-              <Text style={styles.inviteSuccessText}>{inviteSuccess}</Text>
-            </View>
-          ) : null}
-          <AppButton
-            disabled={removingMemberId !== null}
-            icon="paper-plane-outline"
-            label={t('groupDetail.send')}
-            loading={inviting}
-            onPress={() => void invite()}
-            variant="secondary"
-          />
-        </View>
+          }}
+          onSubmit={() => void invite()}
+          success={inviteSuccess}
+          value={inviteeId}
+        />
       ) : null}
 
       {isOwner ? (
@@ -407,35 +378,6 @@ function createStyles(colors: ThemeColors) {
     borderWidth: 2,
     overflow: 'hidden',
   },
-  inviteCard: {
-    backgroundColor: colors.surfaceWarm,
-    borderColor: colors.primaryBorder,
-    borderRadius: radius.lg,
-    borderWidth: 2,
-    gap: spacing.md,
-    padding: spacing.lg,
-    ...stickerShadows,
-  },
-  inviteCopy: { color: colors.textMuted, fontSize: typography.small, lineHeight: 20 },
-  inviteEyebrow: {
-    color: colors.primaryText,
-    fontSize: typography.caption,
-    fontWeight: '900',
-    letterSpacing: 1,
-  },
-  inviteHeader: { alignItems: 'center', flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  inviteHeaderCopy: { flex: 1, gap: spacing.xs, minWidth: 190 },
-  inviteScene: { marginHorizontal: -spacing.sm, marginVertical: -spacing.md },
-  inviteSuccess: {
-    alignItems: 'center',
-    backgroundColor: colors.successSoft,
-    borderRadius: radius.sm,
-    flexDirection: 'row',
-    gap: spacing.sm,
-    padding: spacing.md,
-  },
-  inviteSuccessText: { color: colors.successText, flex: 1, fontSize: typography.small },
-  inviteTitle: { color: colors.text, fontSize: typography.heading, fontWeight: '900' },
   loadNotice: {
     alignItems: 'center',
     backgroundColor: colors.warningSoft,
