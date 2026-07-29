@@ -28,7 +28,7 @@ import { radius, shadows, spacing, typography, type ThemeColors } from '../../th
 import { useThemedStyles } from '../../theme/useThemedStyles';
 import type { Plan, PlanRoute, PlanStop, RouteCoordinate, RouteStep, TravelMode } from '../../types/api';
 import type { RootScreenProps } from '../../types/navigation';
-import { formatDateRange, formatDistance, formatDuration, formatTime } from '../../utils/format';
+import { formatClockTime, formatDateRange, formatDistance, formatDuration, formatTime } from '../../utils/format';
 import { RouteMap } from './RouteMap';
 
 const modeIcons: Record<TravelMode, keyof typeof Ionicons.glyphMap> = {
@@ -447,7 +447,8 @@ export function PlanDetailScreen({ navigation, route }: RootScreenProps<'PlanDet
 
   return (
     <Screen
-      onRefresh={routing || deletingStopId !== null || deletingPlan || reminderBusy ? undefined : () => void load(true)}
+      onRefresh={() => void load(true)}
+      refreshEnabled={!routing && deletingStopId === null && !deletingPlan && !reminderBusy}
       refreshing={refreshing}
       safeTop={false}
       scrollEnabled={!mapInteracting}
@@ -504,7 +505,7 @@ export function PlanDetailScreen({ navigation, route }: RootScreenProps<'PlanDet
                   <Ionicons color={colors.primary} name="location" size={18} />
                 </View>
                 <View style={styles.stopCopy}>
-                  <Text style={styles.stopTime}>{formatTime(stop.arrivalTime, locale)} – {formatTime(stop.departureTime, locale)}</Text>
+                  <Text style={styles.stopTime}>{formatClockTime(stop.arrivalTime)} – {formatClockTime(stop.departureTime)}</Text>
                   <Text style={styles.stopName}>{stop.name}</Text>
                 </View>
                 <Pressable

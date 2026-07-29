@@ -22,6 +22,7 @@ type Props = PropsWithChildren<{
   safeTop?: boolean;
   refreshing?: boolean;
   onRefresh?: () => void;
+  refreshEnabled?: boolean;
   footer?: ReactNode;
   contentStyle?: StyleProp<ViewStyle>;
 }>;
@@ -34,6 +35,7 @@ export function Screen({
   safeTop = true,
   refreshing,
   onRefresh,
+  refreshEnabled = true,
   footer,
   contentStyle,
 }: Props) {
@@ -59,6 +61,7 @@ export function Screen({
         onRefresh ? (
           <RefreshControl
             colors={[colors.primary]}
+            enabled={refreshEnabled}
             onRefresh={onRefresh}
             refreshing={refreshing ?? false}
             tintColor={colors.primary}

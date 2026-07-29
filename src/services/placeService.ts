@@ -29,13 +29,14 @@ export const placeService = {
       })}`,
     );
   },
-  viewport(bounds: PlaceViewportBounds, limit = 80) {
+  viewport(bounds: PlaceViewportBounds, limit: number, type: string) {
     return request<PlaceDetails[]>(
       `/api/v1/places/viewport${queryString({
         east: bounds.east,
         limit,
         north: bounds.north,
         south: bounds.south,
+        type,
         west: bounds.west,
       })}`,
     );
