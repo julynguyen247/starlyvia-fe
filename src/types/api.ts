@@ -150,6 +150,15 @@ export type RouteCoordinate = {
   longitude: number;
 };
 
+export type RouteStopInput = RouteCoordinate & {
+  stopId?: string;
+};
+
+export type ComputeRouteInput = {
+  stops: RouteStopInput[];
+  travelMode: TravelMode;
+};
+
 export type RouteStep = {
   instructionType: number;
   instruction: string;
@@ -163,8 +172,8 @@ export type RouteStep = {
 export type RouteLeg = {
   fromStopIndex: number;
   toStopIndex: number;
-  fromStopId: string;
-  toStopId: string;
+  fromStopId: string | null;
+  toStopId: string | null;
   distanceMeters: number;
   durationSeconds: number;
   steps: RouteStep[];
@@ -201,6 +210,7 @@ export type PlaceDetails = {
   ratingCount: number | null;
   websiteUrl: string | null;
   phoneNumber: string | null;
+  categories?: string[];
 };
 
 export type NotificationStatus = 'UNREAD' | 'READ';

@@ -11,6 +11,7 @@ import { useLanguage } from '../../context/LanguageContext';
 import { useAppTheme } from '../../context/ThemeContext';
 import { useToast } from '../../context/ToastContext';
 import { getErrorMessage } from '../../services/apiClient';
+import { DeviceLocationError, deviceLocationService } from '../../services/deviceLocationService';
 import { placeService } from '../../services/placeService';
 import { planService } from '../../services/planService';
 import { radius, shadows, spacing, stickerPalette, typography, type ThemeColors } from '../../theme/tokens';
@@ -26,10 +27,18 @@ type UsablePlaceSuggestion = PlaceSuggestion & { name: string; providerPlaceId: 
 type SelectedPlace = PlaceDetails & { name: string };
 
 const initialMapViewport: MapViewport = {
+  bounds: { east: 180, north: 85, south: -85, west: -180 },
   latitude: 20,
   longitude: 0,
   zoom: 1.4,
 };
+
+function viewportPlaceLimit(zoom: number): number {
+  if (zoom >= 16) return 100;
+  if (zoom >= 14) return 80;
+  if (zoom >= 12) return 60;
+  return 40;
+}
 
 function normalizeSuggestion(suggestion: PlaceSuggestion): UsablePlaceSuggestion | null {
   const name = suggestion.name?.trim();
@@ -65,6 +74,8 @@ export function AddStopScreen({ navigation, route }: RootScreenProps<'AddStop'>)
   const [suggestions, setSuggestions] = useState<UsablePlaceSuggestion[]>([]);
   const [selectedPlace, setSelectedPlace] = useState<SelectedPlace | null>(null);
   const [selectedCoordinate, setSelectedCoordinate] = useState<RouteCoordinate | null>(null);
+  const [mapFocusCoordinate, setMapFocusCoordinate] = useState<RouteCoordinate | null>(null);
+  const [showUserLocation, setShowUserLocation] = useState(false);
   const [mapViewport, setMapViewport] = useState<MapViewport>(initialMapViewport);
   const [nearbyPlaces, setNearbyPlaces] = useState<SelectedPlace[]>([]);
   const [address, setAddress] = useState('');
@@ -74,6 +85,7 @@ export function AddStopScreen({ navigation, route }: RootScreenProps<'AddStop'>)
   const [searching, setSearching] = useState(false);
   const [selecting, setSelecting] = useState(false);
   const [exploring, setExploring] = useState(false);
+  const [locating, setLocating] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [nearbyError, setNearbyError] = useState<string | null>(null);
@@ -82,6 +94,7 @@ export function AddStopScreen({ navigation, route }: RootScreenProps<'AddStop'>)
   const [errors, setErrors] = useState<Errors>({});
   const detailsRequestGeneration = useRef(0);
   const nearbyRequestGeneration = useRef(0);
+  const nearbyRefreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const mountedRef = useRef(true);
 
   useEffect(() => {
@@ -90,6 +103,7 @@ export function AddStopScreen({ navigation, route }: RootScreenProps<'AddStop'>)
       mountedRef.current = false;
       detailsRequestGeneration.current += 1;
       nearbyRequestGeneration.current += 1;
+      if (nearbyRefreshTimerRef.current) clearTimeout(nearbyRefreshTimerRef.current);
     };
   }, []);
 
@@ -186,13 +200,18 @@ export function AddStopScreen({ navigation, route }: RootScreenProps<'AddStop'>)
     if (!query.trim()) setQuery(t('addStop.pinnedStop'));
   }
 
-  async function exploreArea() {
-    if (exploring) return;
+  async function loadPlacesInViewport(viewport: MapViewport) {
     const generation = ++nearbyRequestGeneration.current;
+    if (viewport.zoom < 10 || viewport.bounds.west >= viewport.bounds.east) {
+      setExploring(false);
+      setNearbyPlaces([]);
+      setNearbyError(null);
+      return;
+    }
     setExploring(true);
     setNearbyError(null);
     try {
-      const places = await placeService.nearby(mapViewport.latitude, mapViewport.longitude);
+      const places = await placeService.viewport(viewport.bounds, viewportPlaceLimit(viewport.zoom));
       if (!mountedRef.current || generation !== nearbyRequestGeneration.current) return;
       const mappablePlaces = places.flatMap((place) => {
         const normalizedPlace = normalizePlace(place);
@@ -207,6 +226,42 @@ export function AddStopScreen({ navigation, route }: RootScreenProps<'AddStop'>)
       setNearbyError(`${getErrorMessage(error)} ${t('addStop.pinFallback')}`);
     } finally {
       if (mountedRef.current && generation === nearbyRequestGeneration.current) setExploring(false);
+    }
+  }
+
+  async function exploreArea() {
+    if (exploring) return;
+    if (nearbyRefreshTimerRef.current) {
+      clearTimeout(nearbyRefreshTimerRef.current);
+      nearbyRefreshTimerRef.current = null;
+    }
+    await loadPlacesInViewport(mapViewport);
+  }
+
+  async function locateOnMap() {
+    if (locating) return;
+
+    if (nearbyRefreshTimerRef.current) {
+      clearTimeout(nearbyRefreshTimerRef.current);
+      nearbyRefreshTimerRef.current = null;
+    }
+    setLocating(true);
+    try {
+      const coordinate = await deviceLocationService.getCurrentRouteOrigin();
+      if (!mountedRef.current) return;
+      setNearbyPlaces([]);
+      setNearbyError(null);
+      setMapViewport((current) => ({ ...current, ...coordinate, zoom: 15 }));
+      setMapFocusCoordinate(coordinate);
+      setShowUserLocation(true);
+    } catch (error) {
+      if (!mountedRef.current) return;
+      const message = error instanceof DeviceLocationError && error.code === 'location-denied'
+        ? t('plan.locationDeniedMessage')
+        : t('plan.locationUnavailableMessage');
+      showToast(message, { tone: 'error' });
+    } finally {
+      if (mountedRef.current) setLocating(false);
     }
   }
 
@@ -270,17 +325,33 @@ export function AddStopScreen({ navigation, route }: RootScreenProps<'AddStop'>)
     if (mode === pickerMode) return;
     detailsRequestGeneration.current += 1;
     nearbyRequestGeneration.current += 1;
+    if (nearbyRefreshTimerRef.current) {
+      clearTimeout(nearbyRefreshTimerRef.current);
+      nearbyRefreshTimerRef.current = null;
+    }
     setSelecting(false);
     setExploring(false);
     setPickerMode(mode);
   }
 
-  function updateMapViewport(viewport: MapViewport) {
+  function handleMapInteractionChange(interacting: boolean) {
+    setMapInteracting(interacting);
+  }
+
+  function updateMapViewport(viewport: MapViewport, _userInitiated: boolean) {
+    const reachedFocusedLocation = mapFocusCoordinate !== null
+      && Math.abs(viewport.latitude - mapFocusCoordinate.latitude) < 0.002
+      && Math.abs(viewport.longitude - mapFocusCoordinate.longitude) < 0.002;
+    setMapViewport(viewport);
+    if (reachedFocusedLocation) setMapFocusCoordinate(null);
     nearbyRequestGeneration.current += 1;
     setExploring(false);
-    setNearbyPlaces([]);
     setNearbyError(null);
-    setMapViewport(viewport);
+    if (nearbyRefreshTimerRef.current) clearTimeout(nearbyRefreshTimerRef.current);
+    nearbyRefreshTimerRef.current = setTimeout(() => {
+      nearbyRefreshTimerRef.current = null;
+      void loadPlacesInViewport(viewport);
+    }, 450);
   }
 
   const showNoResults = completedQuery === query.trim()
@@ -348,12 +419,16 @@ export function AddStopScreen({ navigation, route }: RootScreenProps<'AddStop'>)
       {pickerMode === 'map' ? (
         <View style={styles.mapSection}>
           <PlaceMapPicker
+            focusCoordinate={mapFocusCoordinate}
+            locating={locating}
             nearbyPlaces={nearbyPlaces}
-            onInteractionChange={setMapInteracting}
+            onInteractionChange={handleMapInteractionChange}
+            onLocate={() => void locateOnMap()}
             onSelectCoordinate={selectMapCoordinate}
             onSelectPlace={applyCatalogPlace}
             onViewportChange={updateMapViewport}
             selectedCoordinate={selectedCoordinate}
+            showUserLocation={showUserLocation}
           />
           {selectedPlace ? <SelectedPlaceCard colors={colors} place={selectedPlace} styles={styles} /> : null}
           <View style={styles.mapActions}>

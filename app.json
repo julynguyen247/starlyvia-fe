@@ -14,7 +14,10 @@
     },
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.starlyvia.mobile"
+      "bundleIdentifier": "com.starlyvia.mobile",
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "Starlyvia uses your location while the app is open to route you from where you are to the next itinerary place."
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -23,6 +26,8 @@
       },
       "package": "com.starlyvia.mobile",
       "permissions": [
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION",
         "SCHEDULE_EXACT_ALARM"
       ]
     },
