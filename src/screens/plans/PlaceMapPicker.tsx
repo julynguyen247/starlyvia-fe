@@ -28,6 +28,7 @@ export type MapViewport = {
 
 type Props = {
   nearbyPlaces: PlaceDetails[];
+  onInteractionChange?: (interacting: boolean) => void;
   onSelectCoordinate: (coordinate: RouteCoordinate) => void;
   onSelectPlace: (place: PlaceDetails) => void;
   onViewportChange: (viewport: MapViewport) => void;
@@ -51,6 +52,7 @@ function isCoordinate(value: PlaceDetails): value is PlaceDetails & RouteCoordin
 
 export function PlaceMapPicker({
   nearbyPlaces,
+  onInteractionChange,
   onSelectCoordinate,
   onSelectPlace,
   onViewportChange,
@@ -61,6 +63,7 @@ export function PlaceMapPicker({
   const { t } = useLanguage();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const [mapFailed, setMapFailed] = useState(false);
+  const currentZoomRef = useRef(selectedCoordinate ? 14 : worldViewport.zoom);
   const placesWithCoordinates = nearbyPlaces.filter(isCoordinate);
 
   useEffect(() => {
@@ -70,6 +73,7 @@ export function PlaceMapPicker({
       duration: 420,
       zoom: 14,
     });
+    currentZoomRef.current = 14;
   }, [selectedCoordinate]);
 
   const selectMapPoint: NonNullable<MapProps['onPress']> = (event) => {
@@ -79,8 +83,15 @@ export function PlaceMapPicker({
 
   const emitViewport: NonNullable<MapProps['onRegionDidChange']> = (event) => {
     const [longitude, latitude] = event.nativeEvent.center;
+    currentZoomRef.current = event.nativeEvent.zoom;
     onViewportChange({ latitude, longitude, zoom: event.nativeEvent.zoom });
   };
+
+  function zoomBy(change: number) {
+    const nextZoom = Math.min(19, Math.max(1, currentZoomRef.current + change));
+    currentZoomRef.current = nextZoom;
+    cameraRef.current?.zoomTo(nextZoom, { duration: 260 });
+  }
 
   function showWorld() {
     cameraRef.current?.easeTo({
@@ -88,6 +99,7 @@ export function PlaceMapPicker({
       duration: 520,
       zoom: worldViewport.zoom,
     });
+    currentZoomRef.current = worldViewport.zoom;
   }
 
   return (
@@ -98,14 +110,24 @@ export function PlaceMapPicker({
         attributionPosition={{ bottom: 8, left: 8 }}
         compass
         compassPosition={{ top: 64, right: 12 }}
+        doubleTapHoldZoom
+        doubleTapZoom
+        dragPan
         key={resolvedScheme}
         mapStyle={mapStyles[resolvedScheme]}
         onDidFailLoadingMap={() => setMapFailed(true)}
         onDidFinishLoadingMap={() => setMapFailed(false)}
         onPress={selectMapPoint}
         onRegionDidChange={emitViewport}
+        onTouchCancel={() => onInteractionChange?.(false)}
+        onTouchEnd={() => onInteractionChange?.(false)}
+        onTouchStart={() => onInteractionChange?.(true)}
+        preferredFramesPerSecond={45}
         scaleBar={false}
         style={StyleSheet.absoluteFill}
+        touchPitch={false}
+        touchRotate={false}
+        touchZoom
       >
         <Camera
           initialViewState={{
@@ -177,14 +199,32 @@ export function PlaceMapPicker({
         </View>
       ) : null}
 
-      <Pressable
-        accessibilityLabel={t('map.showWorld')}
-        accessibilityRole="button"
-        onPress={showWorld}
-        style={({ pressed }) => [styles.worldButton, pressed && styles.pressed]}
-      >
-        <Ionicons color={colors.text} name="earth-outline" size={20} />
-      </Pressable>
+      <View style={styles.mapControls}>
+        <Pressable
+          accessibilityLabel={t('map.zoomIn')}
+          accessibilityRole="button"
+          onPress={() => zoomBy(1)}
+          style={({ pressed }) => [styles.controlButton, pressed && styles.pressed]}
+        >
+          <Ionicons color={colors.text} name="add" size={22} />
+        </Pressable>
+        <Pressable
+          accessibilityLabel={t('map.zoomOut')}
+          accessibilityRole="button"
+          onPress={() => zoomBy(-1)}
+          style={({ pressed }) => [styles.controlButton, pressed && styles.pressed]}
+        >
+          <Ionicons color={colors.text} name="remove" size={22} />
+        </Pressable>
+        <Pressable
+          accessibilityLabel={t('map.showWorld')}
+          accessibilityRole="button"
+          onPress={showWorld}
+          style={({ pressed }) => [styles.controlButton, pressed && styles.pressed]}
+        >
+          <Ionicons color={colors.text} name="earth-outline" size={20} />
+        </Pressable>
+      </View>
     </View>
   );
 }
@@ -274,18 +314,16 @@ function createStyles(colors: ThemeColors) {
       overflow: 'hidden',
       position: 'relative',
     },
-    worldButton: {
+    controlButton: {
       alignItems: 'center',
       backgroundColor: colors.surface,
       borderColor: stickerPalette.violet,
       borderRadius: radius.pill,
       borderWidth: 1,
-      bottom: spacing.md,
       height: 46,
       justifyContent: 'center',
-      position: 'absolute',
-      right: spacing.md,
       width: 46,
     },
+    mapControls: { bottom: spacing.md, gap: spacing.sm, position: 'absolute', right: spacing.md },
   });
 }

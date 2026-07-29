@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { createBottomTabNavigator, type BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useEffect, useRef, useState } from 'react';
 import { Animated, Keyboard, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -19,6 +20,7 @@ import { GroupsScreen } from '../screens/main/GroupsScreen';
 import { HomeScreen } from '../screens/main/HomeScreen';
 import { NotificationsScreen } from '../screens/main/NotificationsScreen';
 import { ProfileScreen } from '../screens/main/ProfileScreen';
+import { QrScannerScreen } from '../screens/main/QrScannerScreen';
 import { AddStopScreen } from '../screens/plans/AddStopScreen';
 import { CreatePlanScreen } from '../screens/plans/CreatePlanScreen';
 import { PlanDetailScreen } from '../screens/plans/PlanDetailScreen';
@@ -46,6 +48,7 @@ function FloatingTabBar({ state, descriptors, navigation }: BottomTabBarProps) {
   const reducedMotion = useReducedMotion();
   const qrReveal = useRef(new Animated.Value(1)).current;
   const [keyboardVisible, setKeyboardVisible] = useState(false);
+  const rootNavigation = navigation.getParent<NativeStackNavigationProp<RootStackParamList>>();
 
   useEffect(() => {
     if (reducedMotion !== false) {
@@ -142,8 +145,7 @@ function FloatingTabBar({ state, descriptors, navigation }: BottomTabBarProps) {
             accessibilityHint={t('nav.qrHint')}
             accessibilityLabel={t('nav.qrLabel')}
             accessibilityRole="button"
-            accessibilityState={{ disabled: true }}
-            disabled
+            onPress={() => rootNavigation?.navigate('QrScanner')}
             style={styles.qrButton}
           >
             <Ionicons color={colors.onPrimary} name="qr-code-outline" size={27} />
@@ -206,6 +208,11 @@ export function RootNavigator() {
       <RootStack.Screen component={MainTabs} name="MainTabs" options={{ headerShown: false }} />
       <RootStack.Screen component={CreateGroupScreen} name="CreateGroup" options={{ title: t('nav.newCircle') }} />
       <RootStack.Screen component={InvitationsScreen} name="Invitations" options={{ title: t('nav.invitations') }} />
+      <RootStack.Screen
+        component={QrScannerScreen}
+        name="QrScanner"
+        options={{ headerShown: false, presentation: 'fullScreenModal' }}
+      />
       <RootStack.Screen component={GroupDetailScreen} name="GroupDetail" options={{ title: t('nav.circle') }} />
       <RootStack.Screen component={CreatePlanScreen} name="CreatePlan" options={{ title: t('nav.newItinerary') }} />
       <RootStack.Screen component={PlanDetailScreen} name="PlanDetail" options={{ title: t('nav.itinerary') }} />

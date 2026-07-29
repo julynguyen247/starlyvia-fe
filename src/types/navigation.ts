@@ -18,6 +18,7 @@ export type RootStackParamList = {
   MainTabs: NavigatorScreenParams<MainTabParamList> | undefined;
   CreateGroup: undefined;
   Invitations: undefined;
+  QrScanner: undefined;
   GroupDetail: { groupId: string };
   CreatePlan: { groupId: string; groupName: string };
   PlanDetail: { planId: string };

@@ -1,25 +1,36 @@
 import { Ionicons } from '@expo/vector-icons';
+import * as Clipboard from 'expo-clipboard';
 import { useMemo, useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { AppButton } from '../../components/AppButton';
-import { Avatar } from '../../components/Avatar';
 import { LanguageSwitcher } from '../../components/LanguageSwitcher';
 import { PlayfulHero } from '../../components/PlayfulHero';
 import { Screen } from '../../components/Screen';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { useAppTheme } from '../../context/ThemeContext';
-import { API_BASE_URL } from '../../services/apiClient';
+import { useToast } from '../../context/ToastContext';
 import { radius, spacing, typography, type ThemeColors, type ThemePreference } from '../../theme/tokens';
 
 export function ProfileScreen() {
   const { user, signOut } = useAuth();
   const { t } = useLanguage();
+  const { showToast } = useToast();
   const { colors, preference, resolvedScheme, setPreference } = useAppTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const [signingOut, setSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState<string | null>(null);
+  async function copyUserId() {
+    if (!user?.userId) return;
+
+    try {
+      await Clipboard.setStringAsync(user.userId);
+      showToast(t('profile.idCopied'), { tone: 'success' });
+    } catch {
+      showToast(t('profile.copyIdError'), { tone: 'error' });
+    }
+  }
 
   async function handleSignOut() {
     if (signingOut) return;
@@ -57,7 +68,7 @@ export function ProfileScreen() {
   return (
     <Screen>
       <PlayfulHero
-        badge={<Avatar name={travelerName} size={74} uri={user?.avatarUrl} />}
+        compact
         description={user?.email ?? t('profile.defaultDescription')}
         scene="welcome"
         title={travelerName}
@@ -124,24 +135,20 @@ export function ProfileScreen() {
           <Text style={styles.label}>{t('profile.accountRole')}</Text>
           <Text style={styles.value}>{user?.role ? t(`role.${user.role}`) : undefined}</Text>
         </View>
-        {__DEV__ ? (
-          <>
-            <View style={styles.divider} />
-            <View style={styles.row}>
-              <Text style={styles.label}>{t('profile.developmentApi')}</Text>
-              <Text numberOfLines={2} style={styles.apiValue}>{API_BASE_URL}</Text>
-            </View>
-          </>
-        ) : null}
-      </View>
-
-      <View style={styles.note}>
-        <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.noteIcon}>
-          <Ionicons color={colors.primary} name="shield-checkmark-outline" size={25} />
-        </View>
-        <View style={styles.noteCopy}>
-          <Text style={styles.noteTitle}>{t('profile.privacyTitle')}</Text>
-          <Text style={styles.noteText}>{t('profile.privacyText')}</Text>
+        <View style={styles.divider} />
+        <View accessibilityLiveRegion="polite" style={styles.userIdSection}>
+          <View style={styles.userIdCopy}>
+            <Text style={styles.label}>{t('profile.userId')}</Text>
+            <Text style={styles.userIdHelp}>{t('profile.userIdHelp')}</Text>
+            <Text selectable style={styles.userIdValue}>{user?.userId}</Text>
+          </View>
+          <AppButton
+            compact
+            icon="copy-outline"
+            label={t('profile.copyId')}
+            onPress={() => void copyUserId()}
+            variant="secondary"
+          />
         </View>
       </View>
 
@@ -155,7 +162,6 @@ export function ProfileScreen() {
 
 function createStyles(colors: ThemeColors) {
   return StyleSheet.create({
-    apiValue: { color: colors.text, flex: 1, flexShrink: 1, fontSize: typography.small, fontWeight: '700', minWidth: 160, textAlign: 'right' },
     bio: { color: colors.heroTextMuted, fontSize: typography.small, lineHeight: 21, maxWidth: 360 },
     card: { backgroundColor: colors.surface, borderColor: colors.border, borderRadius: radius.lg, borderWidth: 1, gap: spacing.lg, padding: spacing.lg },
     cardHeading: { alignItems: 'center', flexDirection: 'row', gap: spacing.md },
@@ -165,11 +171,6 @@ function createStyles(colors: ThemeColors) {
     cardTitle: { color: colors.text, fontSize: typography.body, fontWeight: '800' },
     divider: { backgroundColor: colors.border, height: StyleSheet.hairlineWidth },
     label: { color: colors.textMuted, fontSize: typography.small },
-    note: { alignItems: 'flex-start', backgroundColor: colors.primarySoft, borderRadius: radius.lg, flexDirection: 'row', gap: spacing.md, padding: spacing.lg },
-    noteCopy: { flex: 1, gap: spacing.sm },
-    noteIcon: { alignItems: 'center', backgroundColor: colors.surface, borderRadius: radius.md, height: 46, justifyContent: 'center', width: 46 },
-    noteText: { color: colors.textMuted, fontSize: typography.small, lineHeight: 21 },
-    noteTitle: { color: colors.text, fontSize: typography.body, fontWeight: '800' },
     pressed: { opacity: 0.76, transform: [{ scale: 0.98 }] },
     row: { alignItems: 'center', flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md, justifyContent: 'space-between' },
     signOutError: { backgroundColor: colors.dangerSoft, borderRadius: radius.md, color: colors.dangerText, fontSize: typography.small, lineHeight: 20, padding: spacing.md },
@@ -183,6 +184,10 @@ function createStyles(colors: ThemeColors) {
     themeOption: { alignItems: 'center', backgroundColor: colors.surfaceMuted, borderColor: colors.border, borderRadius: radius.md, borderWidth: 1, flex: 1, gap: spacing.sm, minHeight: 132, minWidth: 94, padding: spacing.md },
     themeOptionSelected: { backgroundColor: colors.primary, borderColor: colors.primary },
     themeOptions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+    userIdCopy: { gap: spacing.xs },
+    userIdHelp: { color: colors.textMuted, fontSize: typography.caption, lineHeight: 18 },
+    userIdSection: { gap: spacing.md },
+    userIdValue: { color: colors.primaryText, fontSize: typography.small, fontWeight: '800', lineHeight: 20 },
     value: { color: colors.primaryText, fontSize: typography.small, fontWeight: '800' },
   });
 }

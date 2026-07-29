@@ -62,6 +62,22 @@ export type GroupInvitation = {
   updatedAt: string;
 };
 
+export type GroupJoinCode = {
+  token: string;
+  groupId: string;
+  groupName: string;
+  expiresAt: string;
+};
+
+export type GroupJoinPreview = {
+  groupId: string;
+  groupName: string;
+  groupDescription: string | null;
+  groupType: GroupType;
+  expiresAt: string;
+  alreadyMember: boolean;
+};
+
 export type PlanStatus = 'DRAFT' | 'PLANNED' | 'COMPLETED' | 'CANCELLED';
 
 export type PlanStopInput = {
@@ -134,6 +150,16 @@ export type RouteCoordinate = {
   longitude: number;
 };
 
+export type RouteStep = {
+  instructionType: number;
+  instruction: string;
+  roadName: string;
+  distanceMeters: number;
+  durationSeconds: number;
+  geometryStartIndex: number;
+  geometryEndIndex: number;
+};
+
 export type RouteLeg = {
   fromStopIndex: number;
   toStopIndex: number;
@@ -141,6 +167,7 @@ export type RouteLeg = {
   toStopId: string;
   distanceMeters: number;
   durationSeconds: number;
+  steps: RouteStep[];
 };
 
 export type PlanRoute = {

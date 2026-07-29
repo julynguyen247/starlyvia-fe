@@ -17,6 +17,7 @@ import { DreamyBackdrop } from './DreamyBackdrop';
 
 type Props = PropsWithChildren<{
   scroll?: boolean;
+  scrollEnabled?: boolean;
   bottomInset?: boolean;
   safeTop?: boolean;
   refreshing?: boolean;
@@ -28,6 +29,7 @@ type Props = PropsWithChildren<{
 export function Screen({
   children,
   scroll = true,
+  scrollEnabled = true,
   bottomInset = true,
   safeTop = true,
   refreshing,
@@ -52,6 +54,7 @@ export function Screen({
         contentStyle,
       ]}
       keyboardShouldPersistTaps="handled"
+      scrollEnabled={scrollEnabled}
       refreshControl={
         onRefresh ? (
           <RefreshControl
