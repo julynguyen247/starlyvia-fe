@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useMemo, useState } from 'react';
+import * as Clipboard from 'expo-clipboard';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { AppButton } from '../../components/AppButton';
@@ -20,6 +21,25 @@ export function ProfileScreen() {
   const styles = useMemo(() => createStyles(colors), [colors]);
   const [signingOut, setSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState<string | null>(null);
+  const [copyState, setCopyState] = useState<'idle' | 'copied' | 'error'>('idle');
+  const copyResetTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+
+  useEffect(() => () => {
+    if (copyResetTimer.current) clearTimeout(copyResetTimer.current);
+  }, []);
+
+  async function copyUserId() {
+    if (!user?.userId) return;
+
+    try {
+      await Clipboard.setStringAsync(user.userId);
+      setCopyState('copied');
+      if (copyResetTimer.current) clearTimeout(copyResetTimer.current);
+      copyResetTimer.current = setTimeout(() => setCopyState('idle'), 5000);
+    } catch {
+      setCopyState('error');
+    }
+  }
 
   async function handleSignOut() {
     if (signingOut) return;
@@ -124,6 +144,26 @@ export function ProfileScreen() {
           <Text style={styles.label}>{t('profile.accountRole')}</Text>
           <Text style={styles.value}>{user?.role ? t(`role.${user.role}`) : undefined}</Text>
         </View>
+        <View style={styles.divider} />
+        <View accessibilityLiveRegion="polite" style={styles.userIdSection}>
+          <View style={styles.userIdCopy}>
+            <Text style={styles.label}>{t('profile.userId')}</Text>
+            <Text style={styles.userIdHelp}>{t('profile.userIdHelp')}</Text>
+            <Text selectable style={styles.userIdValue}>{user?.userId}</Text>
+          </View>
+          <AppButton
+            compact
+            icon={copyState === 'copied' ? 'checkmark-circle-outline' : 'copy-outline'}
+            label={copyState === 'copied' ? t('profile.idCopied') : t('profile.copyId')}
+            onPress={() => void copyUserId()}
+            variant="secondary"
+          />
+          {copyState === 'error' ? (
+            <Text accessibilityLiveRegion="assertive" accessibilityRole="alert" style={styles.copyError}>
+              {t('profile.copyIdError')}
+            </Text>
+          ) : null}
+        </View>
         {__DEV__ ? (
           <>
             <View style={styles.divider} />
@@ -163,6 +203,7 @@ function createStyles(colors: ThemeColors) {
     cardIcon: { alignItems: 'center', backgroundColor: colors.primarySoft, borderRadius: radius.md, height: 48, justifyContent: 'center', width: 48 },
     cardSubtitle: { color: colors.textMuted, fontSize: typography.small, lineHeight: 20 },
     cardTitle: { color: colors.text, fontSize: typography.body, fontWeight: '800' },
+    copyError: { color: colors.dangerText, fontSize: typography.caption, lineHeight: 18 },
     divider: { backgroundColor: colors.border, height: StyleSheet.hairlineWidth },
     label: { color: colors.textMuted, fontSize: typography.small },
     note: { alignItems: 'flex-start', backgroundColor: colors.primarySoft, borderRadius: radius.lg, flexDirection: 'row', gap: spacing.md, padding: spacing.lg },
@@ -183,6 +224,10 @@ function createStyles(colors: ThemeColors) {
     themeOption: { alignItems: 'center', backgroundColor: colors.surfaceMuted, borderColor: colors.border, borderRadius: radius.md, borderWidth: 1, flex: 1, gap: spacing.sm, minHeight: 132, minWidth: 94, padding: spacing.md },
     themeOptionSelected: { backgroundColor: colors.primary, borderColor: colors.primary },
     themeOptions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+    userIdCopy: { gap: spacing.xs },
+    userIdHelp: { color: colors.textMuted, fontSize: typography.caption, lineHeight: 18 },
+    userIdSection: { gap: spacing.md },
+    userIdValue: { color: colors.primaryText, fontSize: typography.small, fontWeight: '800', lineHeight: 20 },
     value: { color: colors.primaryText, fontSize: typography.small, fontWeight: '800' },
   });
 }
