@@ -2,12 +2,16 @@ import { Ionicons } from '@expo/vector-icons';
 import {
   Camera,
   type CameraRef,
+  GeoJSONSource,
+  Layer,
   Map,
   Marker,
   type MapProps,
+  UserLocation,
 } from '@maplibre/maplibre-react-native';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import type { FilterSpecification } from '@maplibre/maplibre-gl-style-spec';
+import { type ComponentProps, useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useLanguage } from '../../context/LanguageContext';
 import { useAppTheme } from '../../context/ThemeContext';
@@ -21,21 +25,32 @@ import {
 import type { PlaceDetails, RouteCoordinate } from '../../types/api';
 
 export type MapViewport = {
+  bounds: {
+    west: number;
+    south: number;
+    east: number;
+    north: number;
+  };
   latitude: number;
   longitude: number;
   zoom: number;
 };
 
 type Props = {
+  focusCoordinate: RouteCoordinate | null;
+  locating: boolean;
   nearbyPlaces: PlaceDetails[];
   onInteractionChange?: (interacting: boolean) => void;
+  onLocate: () => void;
   onSelectCoordinate: (coordinate: RouteCoordinate) => void;
   onSelectPlace: (place: PlaceDetails) => void;
-  onViewportChange: (viewport: MapViewport) => void;
+  onViewportChange: (viewport: MapViewport, userInitiated: boolean) => void;
   selectedCoordinate: RouteCoordinate | null;
+  showUserLocation: boolean;
 };
 
 const worldViewport: MapViewport = {
+  bounds: { east: 180, north: 85, south: -85, west: -180 },
   latitude: 20,
   longitude: 0,
   zoom: 1.4,
@@ -50,13 +65,42 @@ function isCoordinate(value: PlaceDetails): value is PlaceDetails & RouteCoordin
   return value.latitude !== null && value.longitude !== null;
 }
 
+function placeCategory(place: PlaceDetails): string {
+  const categories = place.categories ?? [];
+  const category = categories.find((value) => (
+    value.startsWith('catering')
+    || value.startsWith('commercial')
+    || value.startsWith('accommodation')
+    || value.startsWith('education')
+    || value.startsWith('healthcare')
+    || value.startsWith('entertainment')
+    || value.startsWith('leisure')
+    || value.startsWith('tourism')
+    || value.startsWith('service')
+    || value.startsWith('religion')
+    || value.startsWith('sport')
+    || value.startsWith('public_transport')
+    || value.startsWith('parking')
+    || value.startsWith('rental')
+    || value.startsWith('childcare')
+  ));
+  return category?.split('.')[0] ?? 'place';
+}
+
+const clusterFilter: FilterSpecification = ['has', 'point_count'];
+const placeFilter: FilterSpecification = ['!', ['has', 'point_count']];
+
 export function PlaceMapPicker({
+  focusCoordinate,
+  locating,
   nearbyPlaces,
   onInteractionChange,
+  onLocate,
   onSelectCoordinate,
   onSelectPlace,
   onViewportChange,
   selectedCoordinate,
+  showUserLocation,
 }: Props) {
   const cameraRef = useRef<CameraRef>(null);
   const { colors, resolvedScheme } = useAppTheme();
@@ -64,10 +108,30 @@ export function PlaceMapPicker({
   const styles = useMemo(() => createStyles(colors), [colors]);
   const [mapFailed, setMapFailed] = useState(false);
   const currentZoomRef = useRef(selectedCoordinate ? 14 : worldViewport.zoom);
-  const placesWithCoordinates = nearbyPlaces.filter(isCoordinate);
+  const userTouchedMapRef = useRef(false);
+  const placesWithCoordinates = useMemo(() => nearbyPlaces.filter(isCoordinate), [nearbyPlaces]);
+  const placeById = useMemo(() => new globalThis.Map(
+    placesWithCoordinates.map((place) => [
+      place.providerPlaceId ?? `${place.latitude},${place.longitude}`,
+      place,
+    ]),
+  ), [placesWithCoordinates]);
+  const placeCollection = useMemo<GeoJSON.FeatureCollection>(() => ({
+    type: 'FeatureCollection',
+    features: placesWithCoordinates.map((place) => {
+      const id = place.providerPlaceId ?? `${place.latitude},${place.longitude}`;
+      return {
+        type: 'Feature',
+        id,
+        geometry: { type: 'Point', coordinates: [place.longitude, place.latitude] },
+        properties: { category: placeCategory(place), id, name: place.name ?? t('map.nearbyPlace') },
+      };
+    }),
+  }), [placesWithCoordinates, t]);
 
   useEffect(() => {
     if (!selectedCoordinate) return;
+    userTouchedMapRef.current = false;
     cameraRef.current?.easeTo({
       center: [selectedCoordinate.longitude, selectedCoordinate.latitude],
       duration: 420,
@@ -76,6 +140,17 @@ export function PlaceMapPicker({
     currentZoomRef.current = 14;
   }, [selectedCoordinate]);
 
+  useEffect(() => {
+    if (!focusCoordinate) return;
+    userTouchedMapRef.current = false;
+    cameraRef.current?.easeTo({
+      center: [focusCoordinate.longitude, focusCoordinate.latitude],
+      duration: 520,
+      zoom: 15,
+    });
+    currentZoomRef.current = 15;
+  }, [focusCoordinate]);
+
   const selectMapPoint: NonNullable<MapProps['onPress']> = (event) => {
     const [longitude, latitude] = event.nativeEvent.lngLat;
     onSelectCoordinate({ latitude, longitude });
@@ -83,17 +158,51 @@ export function PlaceMapPicker({
 
   const emitViewport: NonNullable<MapProps['onRegionDidChange']> = (event) => {
     const [longitude, latitude] = event.nativeEvent.center;
+    const [west, south, east, north] = event.nativeEvent.bounds;
     currentZoomRef.current = event.nativeEvent.zoom;
-    onViewportChange({ latitude, longitude, zoom: event.nativeEvent.zoom });
+    const userInitiated = event.nativeEvent.userInteraction || userTouchedMapRef.current;
+    userTouchedMapRef.current = false;
+    onViewportChange({
+      bounds: { east, north, south, west },
+      latitude,
+      longitude,
+      zoom: event.nativeEvent.zoom,
+    }, userInitiated);
+  };
+
+  const selectPlaceFeature: NonNullable<ComponentProps<typeof GeoJSONSource>['onPress']> = (event) => {
+    event.stopPropagation();
+    const feature = event.nativeEvent.features[0];
+    if (!feature) return;
+
+    if (feature.properties?.cluster) {
+      if (feature.geometry.type !== 'Point') return;
+      const [longitude, latitude] = feature.geometry.coordinates;
+      if (typeof longitude !== 'number' || typeof latitude !== 'number') return;
+      userTouchedMapRef.current = true;
+      cameraRef.current?.easeTo({
+        center: [longitude, latitude],
+        duration: 320,
+        zoom: Math.min(19, currentZoomRef.current + 2),
+      });
+      return;
+    }
+
+    const id = feature.properties?.id;
+    if (typeof id !== 'string') return;
+    const place = placeById.get(id);
+    if (place) onSelectPlace(place);
   };
 
   function zoomBy(change: number) {
     const nextZoom = Math.min(19, Math.max(1, currentZoomRef.current + change));
     currentZoomRef.current = nextZoom;
+    userTouchedMapRef.current = true;
     cameraRef.current?.zoomTo(nextZoom, { duration: 260 });
   }
 
   function showWorld() {
+    userTouchedMapRef.current = false;
     cameraRef.current?.easeTo({
       center: [worldViewport.longitude, worldViewport.latitude],
       duration: 520,
@@ -121,7 +230,10 @@ export function PlaceMapPicker({
         onRegionDidChange={emitViewport}
         onTouchCancel={() => onInteractionChange?.(false)}
         onTouchEnd={() => onInteractionChange?.(false)}
-        onTouchStart={() => onInteractionChange?.(true)}
+        onTouchStart={() => {
+          userTouchedMapRef.current = true;
+          onInteractionChange?.(true);
+        }}
         preferredFramesPerSecond={45}
         scaleBar={false}
         style={StyleSheet.absoluteFill}
@@ -141,24 +253,88 @@ export function PlaceMapPicker({
           ref={cameraRef}
         />
 
-        {placesWithCoordinates.map((place) => (
-          <Marker
-            accessibilityLabel={`${place.name ?? t('map.nearbyPlace')}. ${place.address ?? t('map.openPlace')}`}
-            accessibilityRole="button"
-            anchor="bottom"
-            id={place.providerPlaceId ?? `${place.latitude},${place.longitude}`}
-            key={place.providerPlaceId ?? `${place.latitude},${place.longitude}`}
-            lngLat={[place.longitude, place.latitude]}
-            onPress={(event) => {
-              event.stopPropagation();
-              onSelectPlace(place);
+        {showUserLocation ? <UserLocation accuracy heading minDisplacement={5} /> : null}
+
+        <GeoJSONSource
+          cluster
+          clusterMaxZoom={14}
+          clusterRadius={42}
+          data={placeCollection}
+          id="visible-places"
+          onPress={selectPlaceFeature}
+        >
+          <Layer
+            filter={clusterFilter}
+            id="place-clusters"
+            paint={{
+              'circle-color': stickerPalette.violet,
+              'circle-radius': 19,
+              'circle-stroke-color': colors.white,
+              'circle-stroke-width': 2,
             }}
-          >
-            <View style={styles.nearbyMarker}>
-              <Ionicons color={colors.onSticker} name="sparkles" size={14} />
-            </View>
-          </Marker>
-        ))}
+            type="circle"
+          />
+          <Layer
+            filter={clusterFilter}
+            id="place-cluster-count"
+            layout={{
+              'text-font': ['Noto Sans Regular'],
+              'text-field': ['get', 'point_count_abbreviated'],
+              'text-size': 12,
+            }}
+            paint={{ 'text-color': colors.onSticker }}
+            type="symbol"
+          />
+          <Layer
+            filter={placeFilter}
+            id="place-points"
+            paint={{
+              'circle-color': [
+                'match',
+                ['get', 'category'],
+                'catering', stickerPalette.coral,
+                'commercial', stickerPalette.green,
+                'accommodation', stickerPalette.blue,
+                'education', stickerPalette.yellow,
+                'healthcare', stickerPalette.coral,
+                'entertainment', stickerPalette.yellow,
+                'leisure', stickerPalette.orange,
+                'tourism', stickerPalette.violet,
+                'service', stickerPalette.blue,
+                'religion', stickerPalette.violet,
+                'sport', stickerPalette.orange,
+                'public_transport', stickerPalette.blue,
+                'parking', stickerPalette.blue,
+                'rental', stickerPalette.green,
+                'childcare', stickerPalette.yellow,
+                stickerPalette.green,
+              ],
+              'circle-radius': 9,
+              'circle-stroke-color': colors.white,
+              'circle-stroke-width': 2,
+            }}
+            type="circle"
+          />
+          <Layer
+            filter={placeFilter}
+            id="place-labels"
+            layout={{
+              'text-anchor': 'top',
+              'text-font': ['Noto Sans Regular'],
+              'text-field': ['get', 'name'],
+              'text-max-width': 12,
+              'text-offset': [0, 1.2],
+              'text-size': 11,
+            }}
+            minzoom={15}
+            paint={{
+              'text-color': colors.text,
+              'text-halo-color': colors.surface,
+              'text-halo-width': 1.5,
+            }}
+            type="symbol"
+          />
+        </GeoJSONSource>
 
         {selectedCoordinate ? (
           <Marker
@@ -200,6 +376,25 @@ export function PlaceMapPicker({
       ) : null}
 
       <View style={styles.mapControls}>
+        <Pressable
+          accessibilityLabel={t(locating ? 'map.locating' : 'map.currentLocation')}
+          accessibilityRole="button"
+          accessibilityState={{ busy: locating, disabled: locating }}
+          disabled={locating}
+          onPress={onLocate}
+          style={({ pressed }) => [
+            styles.controlButton,
+            styles.locationButton,
+            locating && styles.controlButtonDisabled,
+            pressed && styles.pressed,
+          ]}
+        >
+          {locating ? (
+            <ActivityIndicator color={colors.onPrimary} size="small" />
+          ) : (
+            <Ionicons color={colors.onPrimary} name="locate" size={21} />
+          )}
+        </Pressable>
         <Pressable
           accessibilityLabel={t('map.zoomIn')}
           accessibilityRole="button"
@@ -274,16 +469,6 @@ function createStyles(colors: ThemeColors) {
     },
     mapBadgeText: { color: colors.heroTextMuted, fontSize: 10, fontWeight: '700' },
     mapBadgeTitle: { color: colors.heroText, fontSize: typography.caption, fontWeight: '900', letterSpacing: 0.7 },
-    nearbyMarker: {
-      alignItems: 'center',
-      backgroundColor: stickerPalette.green,
-      borderColor: colors.primaryDark,
-      borderRadius: radius.pill,
-      borderWidth: 2,
-      height: 34,
-      justifyContent: 'center',
-      width: 34,
-    },
     pressed: { opacity: 0.72, transform: [{ scale: 0.95 }] },
     selectedMarker: {
       alignItems: 'center',
@@ -324,6 +509,8 @@ function createStyles(colors: ThemeColors) {
       justifyContent: 'center',
       width: 46,
     },
+    controlButtonDisabled: { opacity: 0.72 },
+    locationButton: { backgroundColor: colors.primary, borderColor: colors.white },
     mapControls: { bottom: spacing.md, gap: spacing.sm, position: 'absolute', right: spacing.md },
   });
 }

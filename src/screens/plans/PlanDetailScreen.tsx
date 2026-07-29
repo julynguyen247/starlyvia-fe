@@ -15,6 +15,8 @@ import { useAppTheme } from '../../context/ThemeContext';
 import { useToast } from '../../context/ToastContext';
 import type { MessageKey } from '../../i18n/messages';
 import { ApiError, getErrorMessage } from '../../services/apiClient';
+import { DeviceLocationError, deviceLocationService } from '../../services/deviceLocationService';
+import { deviceNavigationService } from '../../services/deviceNavigationService';
 import { planService } from '../../services/planService';
 import {
   TripReminderError,
@@ -24,9 +26,9 @@ import {
 } from '../../services/tripReminderService';
 import { radius, shadows, spacing, typography, type ThemeColors } from '../../theme/tokens';
 import { useThemedStyles } from '../../theme/useThemedStyles';
-import type { Plan, PlanRoute, PlanStop, RouteStep, TravelMode } from '../../types/api';
+import type { Plan, PlanRoute, PlanStop, RouteCoordinate, RouteStep, TravelMode } from '../../types/api';
 import type { RootScreenProps } from '../../types/navigation';
-import { formatDateRange, formatDistance, formatDuration, formatTime } from '../../utils/format';
+import { formatClockTime, formatDateRange, formatDistance, formatDuration, formatTime } from '../../utils/format';
 import { RouteMap } from './RouteMap';
 
 const modeIcons: Record<TravelMode, keyof typeof Ionicons.glyphMap> = {
@@ -48,10 +50,34 @@ function instructionIcon(step: RouteStep): keyof typeof Ionicons.glyphMap {
 type RouteIssue = {
   icon: keyof typeof Ionicons.glyphMap;
   message: string;
+  settingsRequired?: boolean;
   title: string;
 };
 
+function hasRouteCoordinate(stop: PlanStop): stop is PlanStop & RouteCoordinate {
+  return typeof stop.latitude === 'number'
+    && typeof stop.longitude === 'number'
+    && Number.isFinite(stop.latitude)
+    && Number.isFinite(stop.longitude);
+}
+
 function getRouteIssue(error: unknown, t: (key: MessageKey) => string): RouteIssue {
+  if (error instanceof DeviceLocationError) {
+    if (error.code === 'location-denied') {
+      return {
+        icon: 'location-outline',
+        message: t('plan.locationDeniedMessage'),
+        settingsRequired: true,
+        title: t('plan.locationDeniedTitle'),
+      };
+    }
+    return {
+      icon: 'navigate-circle-outline',
+      message: t('plan.locationUnavailableMessage'),
+      title: t('plan.locationUnavailableTitle'),
+    };
+  }
+
   if (error instanceof ApiError) {
     if (error.status === 422) {
       return {
@@ -93,6 +119,7 @@ export function PlanDetailScreen({ navigation, route }: RootScreenProps<'PlanDet
   const routeRequestId = useRef(0);
   const [plan, setPlan] = useState<Plan | null>(null);
   const [routeSummary, setRouteSummary] = useState<PlanRoute | null>(null);
+  const [routeOrigin, setRouteOrigin] = useState<RouteCoordinate | null>(null);
   const [mode, setMode] = useState<TravelMode>('DRIVE');
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -178,6 +205,7 @@ export function PlanDetailScreen({ navigation, route }: RootScreenProps<'PlanDet
       if (requestId !== loadRequestId.current) return;
       setPlan(result);
       setRouteSummary(null);
+      setRouteOrigin(null);
       setRouteIssue(null);
       void refreshReminders(result, requestId);
     } catch (loadError) {
@@ -203,24 +231,66 @@ export function PlanDetailScreen({ navigation, route }: RootScreenProps<'PlanDet
     if (routing || refreshing) return;
     setMode(selectedMode);
     setRouteSummary(null);
+    setRouteOrigin(null);
     setRouteIssue(null);
   }
 
   async function computeRoute() {
-    if (routing || refreshing) return;
+    if (!plan || routing || refreshing) return;
     const requestId = ++routeRequestId.current;
     setRouting(true);
     setRouteIssue(null);
     try {
-      const result = await planService.route(planId, mode);
+      const orderedRouteStops = [...plan.stops].sort(
+        (left, right) => (left.orderIndex ?? 0) - (right.orderIndex ?? 0),
+      );
+      const locatedRouteStops = orderedRouteStops.filter(hasRouteCoordinate);
+      if (locatedRouteStops.length !== orderedRouteStops.length) {
+        setRouteSummary(null);
+        setRouteOrigin(null);
+        setRouteIssue({
+          icon: 'trail-sign-outline',
+          message: t('plan.routeUnmatchedMessage'),
+          title: t('plan.routeUnmatchedTitle'),
+        });
+        return;
+      }
+
+      const origin = await deviceLocationService.getCurrentRouteOrigin();
       if (requestId !== routeRequestId.current) return;
+      const result = await planService.computeRoute({
+        stops: [
+          origin,
+          ...locatedRouteStops.map((stop) => ({
+            latitude: stop.latitude,
+            longitude: stop.longitude,
+            stopId: stop.id,
+          })),
+        ],
+        travelMode: mode,
+      });
+      if (requestId !== routeRequestId.current) return;
+      setRouteOrigin(origin);
       setRouteSummary(result);
     } catch (computeError) {
       if (requestId !== routeRequestId.current) return;
       setRouteSummary(null);
+      setRouteOrigin(null);
       setRouteIssue(getRouteIssue(computeError, t));
     } finally {
       if (requestId === routeRequestId.current) setRouting(false);
+    }
+  }
+
+  async function startNavigation(destination: PlanStop) {
+    if (typeof destination.latitude !== 'number' || typeof destination.longitude !== 'number') return;
+    try {
+      await deviceNavigationService.openGoogleMaps({
+        latitude: destination.latitude,
+        longitude: destination.longitude,
+      }, mode);
+    } catch {
+      showToast(t('plan.googleMapsError'), { tone: 'error' });
     }
   }
 
@@ -303,6 +373,7 @@ export function PlanDetailScreen({ navigation, route }: RootScreenProps<'PlanDet
             const nextPlan = { ...currentPlan, stops: currentPlan.stops.filter((item) => item.id !== stop.id) };
             setPlan(nextPlan);
             setRouteSummary(null);
+            setRouteOrigin(null);
             setRouteIssue(null);
             if (remindersEnabled) void refreshReminders(nextPlan, nextLoadRequestId);
             showToast(t('plan.stopRemoved', { name: stop.name }), { tone: 'success' });
@@ -365,10 +436,19 @@ export function PlanDetailScreen({ navigation, route }: RootScreenProps<'PlanDet
     (maximum, stop) => Math.max(maximum, stop.orderIndex ?? -1),
     -1,
   ) + 1;
+  const firstStop = orderedStops[0];
+  const routePointName = (index: number): string => {
+    if (routeOrigin) {
+      if (index === 0) return t('plan.currentLocation');
+      return orderedStops[index - 1]?.name ?? String(index);
+    }
+    return orderedStops[index]?.name ?? String(index + 1);
+  };
 
   return (
     <Screen
-      onRefresh={routing || deletingStopId !== null || deletingPlan || reminderBusy ? undefined : () => void load(true)}
+      onRefresh={() => void load(true)}
+      refreshEnabled={!routing && deletingStopId === null && !deletingPlan && !reminderBusy}
       refreshing={refreshing}
       safeTop={false}
       scrollEnabled={!mapInteracting}
@@ -425,7 +505,7 @@ export function PlanDetailScreen({ navigation, route }: RootScreenProps<'PlanDet
                   <Ionicons color={colors.primary} name="location" size={18} />
                 </View>
                 <View style={styles.stopCopy}>
-                  <Text style={styles.stopTime}>{formatTime(stop.arrivalTime, locale)} – {formatTime(stop.departureTime, locale)}</Text>
+                  <Text style={styles.stopTime}>{formatClockTime(stop.arrivalTime)} – {formatClockTime(stop.departureTime)}</Text>
                   <Text style={styles.stopName}>{stop.name}</Text>
                 </View>
                 <Pressable
@@ -486,7 +566,7 @@ export function PlanDetailScreen({ navigation, route }: RootScreenProps<'PlanDet
         />
       ) : null}
 
-      {orderedStops.length >= 2 ? (
+      {orderedStops.length >= 1 ? (
         <View style={styles.routeCard}>
           <View style={styles.routeHeading}>
             <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.routeIcon}>
@@ -523,7 +603,7 @@ export function PlanDetailScreen({ navigation, route }: RootScreenProps<'PlanDet
           {!routeSummary && !routeIssue ? (
             <AppButton
               disabled={refreshing || deletingStopId !== null || deletingPlan}
-              label={t('plan.calculateRoute')}
+              label={t(routing ? 'plan.locatingRoute' : 'plan.calculateRoute')}
               loading={routing}
               onPress={() => void computeRoute()}
             />
@@ -541,9 +621,19 @@ export function PlanDetailScreen({ navigation, route }: RootScreenProps<'PlanDet
               <AppButton
                 compact
                 disabled={refreshing || deletingStopId !== null || deletingPlan}
-                label={t('common.tryAgain')}
+                label={t(routeIssue.settingsRequired ? 'plan.openLocationSettings' : 'common.tryAgain')}
                 loading={routing}
-                onPress={() => void computeRoute()}
+                onPress={() => {
+                  if (routeIssue.settingsRequired) {
+                    void Linking.openSettings()
+                      .then(() => setRouteIssue(null))
+                      .catch(() => {
+                        showToast(t('plan.locationSettingsError'), { tone: 'error' });
+                      });
+                  } else {
+                    void computeRoute();
+                  }
+                }}
                 variant="ghost"
               />
             </View>
@@ -572,7 +662,27 @@ export function PlanDetailScreen({ navigation, route }: RootScreenProps<'PlanDet
                 </View>
               </View>
 
-              <RouteMap geometry={routeSummary.geometry} onInteractionChange={setMapInteracting} stops={orderedStops} />
+              <RouteMap
+                geometry={routeSummary.geometry}
+                onInteractionChange={setMapInteracting}
+                showUserLocation={routeOrigin !== null}
+                stops={orderedStops}
+              />
+
+              <View style={styles.navigationCard}>
+                <View style={styles.navigationCopy}>
+                  <Text style={styles.navigationTitle}>{t('plan.liveNavigationTitle')}</Text>
+                  <Text style={styles.navigationText}>{t('plan.liveNavigationMessage', { name: firstStop?.name ?? '' })}</Text>
+                </View>
+                {firstStop ? (
+                  <AppButton
+                    compact
+                    icon="navigate"
+                    label={t('plan.startNavigation')}
+                    onPress={() => void startNavigation(firstStop)}
+                  />
+                ) : null}
+              </View>
 
               <View style={styles.directions}>
                 <View style={styles.directionsHeading}>
@@ -586,8 +696,8 @@ export function PlanDetailScreen({ navigation, route }: RootScreenProps<'PlanDet
                   <View key={`${leg.fromStopIndex}-${leg.toStopIndex}`} style={styles.leg}>
                     <View style={styles.legHeading}>
                       <Text style={styles.legTitle}>{t('plan.legTitle', {
-                        from: orderedStops[leg.fromStopIndex]?.name ?? leg.fromStopIndex + 1,
-                        to: orderedStops[leg.toStopIndex]?.name ?? leg.toStopIndex + 1,
+                        from: routePointName(leg.fromStopIndex),
+                        to: routePointName(leg.toStopIndex),
                       })}</Text>
                       <Text style={styles.legMeta}>{formatDistance(leg.distanceMeters)} · {formatDuration(leg.durationSeconds, locale)}</Text>
                     </View>
@@ -672,6 +782,10 @@ function createStyles(colors: ThemeColors) {
   legHeading: { borderBottomColor: colors.border, borderBottomWidth: 1, gap: 3, paddingBottom: spacing.sm },
   legMeta: { color: colors.primaryText, fontSize: typography.caption, fontWeight: '800' },
   legTitle: { color: colors.text, fontSize: typography.small, fontWeight: '900' },
+  navigationCard: { alignItems: 'center', backgroundColor: colors.primarySoft, borderColor: colors.primaryBorder, borderRadius: radius.md, borderWidth: 1, flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md, padding: spacing.md },
+  navigationCopy: { flex: 1, gap: spacing.xs, minWidth: 180 },
+  navigationText: { color: colors.textMuted, fontSize: typography.caption, lineHeight: 18 },
+  navigationTitle: { color: colors.text, fontSize: typography.small, fontWeight: '900' },
   section: { gap: spacing.md },
   stopAction: { alignItems: 'center', borderRadius: radius.pill, height: 44, justifyContent: 'center', width: 44 },
   stopAddress: { color: colors.textMuted, fontSize: typography.small, lineHeight: 20 },

@@ -1,4 +1,5 @@
 import type {
+  ComputeRouteInput,
   CreatePlanInput,
   Plan,
   PlanRoute,
@@ -28,6 +29,12 @@ export const planService = {
     return request<PlanRoute>(
       `/api/v1/plans/${planId}/route${queryString({ travelMode })}`,
     );
+  },
+  computeRoute(input: ComputeRouteInput) {
+    return request<PlanRoute>('/api/v1/routes/compute', {
+      body: input,
+      method: 'POST',
+    });
   },
   addStop(planId: string, input: PlanStopInput) {
     return request<PlanStop>(`/api/v1/plans/${planId}/stops`, {

@@ -128,7 +128,6 @@ async function prepareChannel(copy: ReminderChannelCopy): Promise<void> {
     importance: Notifications.AndroidImportance.HIGH,
     lightColor: lightColors.primary,
     name: copy.name,
-    sound: 'default',
     vibrationPattern: [0, 250, 180, 250],
   });
 }

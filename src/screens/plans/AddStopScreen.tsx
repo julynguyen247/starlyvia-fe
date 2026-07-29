@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { AppButton } from '../../components/AppButton';
 import { AppInput } from '../../components/AppInput';
@@ -10,7 +10,9 @@ import { TravelScene } from '../../components/TravelScene';
 import { useLanguage } from '../../context/LanguageContext';
 import { useAppTheme } from '../../context/ThemeContext';
 import { useToast } from '../../context/ToastContext';
+import type { MessageKey } from '../../i18n/messages';
 import { getErrorMessage } from '../../services/apiClient';
+import { DeviceLocationError, deviceLocationService } from '../../services/deviceLocationService';
 import { placeService } from '../../services/placeService';
 import { planService } from '../../services/planService';
 import { radius, shadows, spacing, stickerPalette, typography, type ThemeColors } from '../../theme/tokens';
@@ -24,12 +26,37 @@ type Errors = Partial<Record<'query' | 'arrivalTime' | 'departureTime', string>>
 type PickerMode = 'search' | 'map';
 type UsablePlaceSuggestion = PlaceSuggestion & { name: string; providerPlaceId: string };
 type SelectedPlace = PlaceDetails & { name: string };
+type PlaceCategoryId = 'cafe' | 'restaurant' | 'mart' | 'shopping' | 'attraction' | 'hotel' | 'transport' | 'health';
+type PlaceCategoryOption = {
+  id: PlaceCategoryId;
+  icon: keyof typeof Ionicons.glyphMap;
+  labelKey: MessageKey;
+  providerCategories: string;
+};
+
+const PLACE_CATEGORY_OPTIONS: readonly PlaceCategoryOption[] = [
+  { id: 'cafe', icon: 'cafe-outline', labelKey: 'addStop.categoryCafe', providerCategories: 'catering.cafe' },
+  { id: 'restaurant', icon: 'restaurant-outline', labelKey: 'addStop.categoryRestaurant', providerCategories: 'catering.restaurant,catering.fast_food,catering.food_court' },
+  { id: 'mart', icon: 'basket-outline', labelKey: 'addStop.categoryMart', providerCategories: 'commercial.supermarket,commercial.convenience,commercial.marketplace,commercial.kiosk' },
+  { id: 'shopping', icon: 'bag-handle-outline', labelKey: 'addStop.categoryShopping', providerCategories: 'commercial' },
+  { id: 'attraction', icon: 'camera-outline', labelKey: 'addStop.categoryAttraction', providerCategories: 'tourism,entertainment,leisure' },
+  { id: 'hotel', icon: 'bed-outline', labelKey: 'addStop.categoryHotel', providerCategories: 'accommodation' },
+  { id: 'transport', icon: 'bus-outline', labelKey: 'addStop.categoryTransport', providerCategories: 'public_transport,parking,rental' },
+  { id: 'health', icon: 'medkit-outline', labelKey: 'addStop.categoryHealth', providerCategories: 'healthcare' },
+];
 
 const initialMapViewport: MapViewport = {
+  bounds: { east: 180, north: 85, south: -85, west: -180 },
   latitude: 20,
   longitude: 0,
   zoom: 1.4,
 };
+
+function viewportPlaceLimit(zoom: number): number {
+  if (zoom >= 16.5) return 1_000;
+  if (zoom >= 14.5) return 750;
+  return 500;
+}
 
 function normalizeSuggestion(suggestion: PlaceSuggestion): UsablePlaceSuggestion | null {
   const name = suggestion.name?.trim();
@@ -65,8 +92,12 @@ export function AddStopScreen({ navigation, route }: RootScreenProps<'AddStop'>)
   const [suggestions, setSuggestions] = useState<UsablePlaceSuggestion[]>([]);
   const [selectedPlace, setSelectedPlace] = useState<SelectedPlace | null>(null);
   const [selectedCoordinate, setSelectedCoordinate] = useState<RouteCoordinate | null>(null);
+  const [mapFocusCoordinate, setMapFocusCoordinate] = useState<RouteCoordinate | null>(null);
+  const [showUserLocation, setShowUserLocation] = useState(false);
   const [mapViewport, setMapViewport] = useState<MapViewport>(initialMapViewport);
   const [nearbyPlaces, setNearbyPlaces] = useState<SelectedPlace[]>([]);
+  const [placeCategory, setPlaceCategory] = useState<PlaceCategoryOption | null>(null);
+  const placeCategoryRef = useRef<PlaceCategoryOption | null>(null);
   const [address, setAddress] = useState('');
   const [arrivalTime, setArrivalTime] = useState('10:00');
   const [departureTime, setDepartureTime] = useState('11:00');
@@ -74,6 +105,7 @@ export function AddStopScreen({ navigation, route }: RootScreenProps<'AddStop'>)
   const [searching, setSearching] = useState(false);
   const [selecting, setSelecting] = useState(false);
   const [exploring, setExploring] = useState(false);
+  const [locating, setLocating] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [nearbyError, setNearbyError] = useState<string | null>(null);
@@ -82,6 +114,7 @@ export function AddStopScreen({ navigation, route }: RootScreenProps<'AddStop'>)
   const [errors, setErrors] = useState<Errors>({});
   const detailsRequestGeneration = useRef(0);
   const nearbyRequestGeneration = useRef(0);
+  const nearbyRefreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const mountedRef = useRef(true);
 
   useEffect(() => {
@@ -90,6 +123,7 @@ export function AddStopScreen({ navigation, route }: RootScreenProps<'AddStop'>)
       mountedRef.current = false;
       detailsRequestGeneration.current += 1;
       nearbyRequestGeneration.current += 1;
+      if (nearbyRefreshTimerRef.current) clearTimeout(nearbyRefreshTimerRef.current);
     };
   }, []);
 
@@ -186,13 +220,22 @@ export function AddStopScreen({ navigation, route }: RootScreenProps<'AddStop'>)
     if (!query.trim()) setQuery(t('addStop.pinnedStop'));
   }
 
-  async function exploreArea() {
-    if (exploring) return;
+  async function loadPlacesInViewport(viewport: MapViewport, category = placeCategoryRef.current) {
     const generation = ++nearbyRequestGeneration.current;
+    if (!category || viewport.zoom < 10 || viewport.bounds.west >= viewport.bounds.east) {
+      setExploring(false);
+      setNearbyPlaces([]);
+      setNearbyError(null);
+      return;
+    }
     setExploring(true);
     setNearbyError(null);
     try {
-      const places = await placeService.nearby(mapViewport.latitude, mapViewport.longitude);
+      const places = await placeService.viewport(
+        viewport.bounds,
+        viewportPlaceLimit(viewport.zoom),
+        category.providerCategories,
+      );
       if (!mountedRef.current || generation !== nearbyRequestGeneration.current) return;
       const mappablePlaces = places.flatMap((place) => {
         const normalizedPlace = normalizePlace(place);
@@ -207,6 +250,57 @@ export function AddStopScreen({ navigation, route }: RootScreenProps<'AddStop'>)
       setNearbyError(`${getErrorMessage(error)} ${t('addStop.pinFallback')}`);
     } finally {
       if (mountedRef.current && generation === nearbyRequestGeneration.current) setExploring(false);
+    }
+  }
+
+  async function exploreArea() {
+    if (exploring || !placeCategoryRef.current) return;
+    if (nearbyRefreshTimerRef.current) {
+      clearTimeout(nearbyRefreshTimerRef.current);
+      nearbyRefreshTimerRef.current = null;
+    }
+    await loadPlacesInViewport(mapViewport);
+  }
+
+  function choosePlaceCategory(category: PlaceCategoryOption) {
+    if (category.id === placeCategory?.id) return;
+    placeCategoryRef.current = category;
+    nearbyRequestGeneration.current += 1;
+    if (nearbyRefreshTimerRef.current) {
+      clearTimeout(nearbyRefreshTimerRef.current);
+      nearbyRefreshTimerRef.current = null;
+    }
+    setPlaceCategory(category);
+    setNearbyPlaces([]);
+    setNearbyError(null);
+    setExploring(false);
+    void loadPlacesInViewport(mapViewport, category);
+  }
+
+  async function locateOnMap() {
+    if (locating) return;
+
+    if (nearbyRefreshTimerRef.current) {
+      clearTimeout(nearbyRefreshTimerRef.current);
+      nearbyRefreshTimerRef.current = null;
+    }
+    setLocating(true);
+    try {
+      const coordinate = await deviceLocationService.getCurrentRouteOrigin();
+      if (!mountedRef.current) return;
+      setNearbyPlaces([]);
+      setNearbyError(null);
+      setMapViewport((current) => ({ ...current, ...coordinate, zoom: 15 }));
+      setMapFocusCoordinate(coordinate);
+      setShowUserLocation(true);
+    } catch (error) {
+      if (!mountedRef.current) return;
+      const message = error instanceof DeviceLocationError && error.code === 'location-denied'
+        ? t('plan.locationDeniedMessage')
+        : t('plan.locationUnavailableMessage');
+      showToast(message, { tone: 'error' });
+    } finally {
+      if (mountedRef.current) setLocating(false);
     }
   }
 
@@ -270,17 +364,38 @@ export function AddStopScreen({ navigation, route }: RootScreenProps<'AddStop'>)
     if (mode === pickerMode) return;
     detailsRequestGeneration.current += 1;
     nearbyRequestGeneration.current += 1;
+    if (nearbyRefreshTimerRef.current) {
+      clearTimeout(nearbyRefreshTimerRef.current);
+      nearbyRefreshTimerRef.current = null;
+    }
     setSelecting(false);
     setExploring(false);
     setPickerMode(mode);
   }
 
-  function updateMapViewport(viewport: MapViewport) {
+  function handleMapInteractionChange(interacting: boolean) {
+    setMapInteracting(interacting);
+  }
+
+  function updateMapViewport(viewport: MapViewport, _userInitiated: boolean) {
+    const reachedFocusedLocation = mapFocusCoordinate !== null
+      && Math.abs(viewport.latitude - mapFocusCoordinate.latitude) < 0.002
+      && Math.abs(viewport.longitude - mapFocusCoordinate.longitude) < 0.002;
+    setMapViewport(viewport);
+    if (reachedFocusedLocation) setMapFocusCoordinate(null);
     nearbyRequestGeneration.current += 1;
     setExploring(false);
-    setNearbyPlaces([]);
     setNearbyError(null);
-    setMapViewport(viewport);
+    if (nearbyRefreshTimerRef.current) clearTimeout(nearbyRefreshTimerRef.current);
+    if (!placeCategoryRef.current) {
+      nearbyRefreshTimerRef.current = null;
+      setNearbyPlaces([]);
+      return;
+    }
+    nearbyRefreshTimerRef.current = setTimeout(() => {
+      nearbyRefreshTimerRef.current = null;
+      void loadPlacesInViewport(viewport);
+    }, 450);
   }
 
   const showNoResults = completedQuery === query.trim()
@@ -347,13 +462,50 @@ export function AddStopScreen({ navigation, route }: RootScreenProps<'AddStop'>)
 
       {pickerMode === 'map' ? (
         <View style={styles.mapSection}>
+          <View style={styles.categorySection}>
+            <View style={styles.categoryHeading}>
+              <Text style={styles.categoryTitle}>{t('addStop.categoryLabel')}</Text>
+              {exploring ? <ActivityIndicator color={colors.primary} size="small" /> : null}
+            </View>
+            <ScrollView
+              contentContainerStyle={styles.categoryOptions}
+              horizontal
+              keyboardShouldPersistTaps="handled"
+              showsHorizontalScrollIndicator={false}
+            >
+              {PLACE_CATEGORY_OPTIONS.map((category) => {
+                const selected = category.id === placeCategory?.id;
+                return (
+                  <Pressable
+                    accessibilityRole="radio"
+                    accessibilityState={{ checked: selected }}
+                    key={category.id}
+                    onPress={() => choosePlaceCategory(category)}
+                    style={({ pressed }) => [
+                      styles.categoryOption,
+                      selected && styles.categoryOptionSelected,
+                      pressed && styles.pressed,
+                    ]}
+                  >
+                    <Ionicons color={selected ? colors.onPrimary : colors.textMuted} name={category.icon} size={17} />
+                    <Text style={[styles.categoryOptionText, selected && styles.categoryOptionTextSelected]}>{t(category.labelKey)}</Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+            {!placeCategory ? <Text style={styles.categoryHint}>{t('addStop.categoryHint')}</Text> : null}
+          </View>
           <PlaceMapPicker
+            focusCoordinate={mapFocusCoordinate}
+            locating={locating}
             nearbyPlaces={nearbyPlaces}
-            onInteractionChange={setMapInteracting}
+            onInteractionChange={handleMapInteractionChange}
+            onLocate={() => void locateOnMap()}
             onSelectCoordinate={selectMapCoordinate}
             onSelectPlace={applyCatalogPlace}
             onViewportChange={updateMapViewport}
             selectedCoordinate={selectedCoordinate}
+            showUserLocation={showUserLocation}
           />
           {selectedPlace ? <SelectedPlaceCard colors={colors} place={selectedPlace} styles={styles} /> : null}
           <View style={styles.mapActions}>
@@ -366,7 +518,7 @@ export function AddStopScreen({ navigation, route }: RootScreenProps<'AddStop'>)
                   : t('addStop.mapHint')}
               </Text>
             </View>
-            <AppButton compact icon="sparkles-outline" label={t('addStop.exploreHere')} loading={exploring} onPress={() => void exploreArea()} variant="secondary" />
+            <AppButton compact disabled={!placeCategory} icon="sparkles-outline" label={t('addStop.exploreHere')} loading={exploring} onPress={() => void exploreArea()} variant="secondary" />
           </View>
           {nearbyError ? <Text accessibilityLiveRegion="polite" style={styles.nearbyError}>{nearbyError}</Text> : null}
           {nearbyPlaces.length ? (
@@ -445,8 +597,8 @@ export function AddStopScreen({ navigation, route }: RootScreenProps<'AddStop'>)
         </View>
         <AppInput editable={!submitting} label={t('addStop.address')} onChangeText={setAddress} placeholder={t('addStop.addressPlaceholder')} value={address} />
         <ResponsiveFieldRow>
-          <AppInput editable={!submitting} error={errors.arrivalTime} keyboardType="numbers-and-punctuation" label={t('addStop.arrive')} onChangeText={(value) => { setArrivalTime(value); setErrors((current) => ({ ...current, arrivalTime: undefined })); }} placeholder="10:00" value={arrivalTime} />
-          <AppInput editable={!submitting} error={errors.departureTime} keyboardType="numbers-and-punctuation" label={t('addStop.leave')} onChangeText={(value) => { setDepartureTime(value); setErrors((current) => ({ ...current, departureTime: undefined })); }} placeholder="11:00" value={departureTime} />
+          <AppInput editable={!submitting} error={errors.arrivalTime} keyboardType="numbers-and-punctuation" label={t('addStop.arrive')} maxLength={5} onChangeText={(value) => { setArrivalTime(value); setErrors((current) => ({ ...current, arrivalTime: undefined })); }} placeholder="10:00" selectTextOnFocus value={arrivalTime} />
+          <AppInput editable={!submitting} error={errors.departureTime} keyboardType="numbers-and-punctuation" label={t('addStop.leave')} maxLength={5} onChangeText={(value) => { setDepartureTime(value); setErrors((current) => ({ ...current, departureTime: undefined })); }} placeholder="11:00" selectTextOnFocus value={departureTime} />
         </ResponsiveFieldRow>
         <AppInput editable={!submitting} label={t('addStop.note')} maxLength={500} multiline onChangeText={setNote} placeholder={t('addStop.notePlaceholder')} value={note} />
       </View>
@@ -508,6 +660,15 @@ function SelectedPlaceCard({ colors, place, styles }: SelectedPlaceCardProps) {
 
 function createStyles(colors: ThemeColors) {
   return StyleSheet.create({
+    categoryHeading: { alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', minHeight: 24 },
+    categoryHint: { color: colors.textMuted, fontSize: typography.caption, lineHeight: 18, paddingHorizontal: spacing.xs },
+    categoryOption: { alignItems: 'center', backgroundColor: colors.surface, borderColor: colors.border, borderRadius: radius.pill, borderWidth: 1, flexDirection: 'row', gap: spacing.xs, minHeight: 42, paddingHorizontal: spacing.md },
+    categoryOptionSelected: { backgroundColor: colors.primary, borderColor: colors.primary },
+    categoryOptionText: { color: colors.textMuted, fontSize: typography.caption, fontWeight: '800' },
+    categoryOptionTextSelected: { color: colors.onPrimary },
+    categoryOptions: { gap: spacing.sm, paddingHorizontal: spacing.xs },
+    categorySection: { gap: spacing.sm },
+    categoryTitle: { color: colors.text, fontSize: typography.small, fontWeight: '900' },
     attribution: {
       alignItems: 'center',
       flexDirection: 'row',

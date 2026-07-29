@@ -4,9 +4,11 @@ import {
   type CameraRef,
   GeoJSONSource,
   Layer,
+  LocationManager,
   Map,
   Marker,
   type MapProps,
+  UserLocation,
 } from '@maplibre/maplibre-react-native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
@@ -19,6 +21,7 @@ import type { PlanStop, RouteCoordinate } from '../../types/api';
 type Props = {
   geometry: RouteCoordinate[];
   onInteractionChange?: (interacting: boolean) => void;
+  showUserLocation?: boolean;
   stops: PlanStop[];
 };
 
@@ -31,9 +34,10 @@ function hasCoordinate(stop: PlanStop): stop is PlanStop & RouteCoordinate {
   return typeof stop.latitude === 'number' && typeof stop.longitude === 'number';
 }
 
-export function RouteMap({ geometry, onInteractionChange, stops }: Props) {
+export function RouteMap({ geometry, onInteractionChange, showUserLocation = false, stops }: Props) {
   const cameraRef = useRef<CameraRef>(null);
   const currentZoomRef = useRef(5);
+  const [followingUser, setFollowingUser] = useState(false);
   const [mapFailed, setMapFailed] = useState(false);
   const { colors, resolvedScheme } = useAppTheme();
   const { t } = useLanguage();
@@ -85,6 +89,15 @@ export function RouteMap({ geometry, onInteractionChange, stops }: Props) {
     cameraRef.current?.zoomTo(nextZoom, { duration: 260 });
   }
 
+  async function focusUser() {
+    const position = await LocationManager.getCurrentPosition();
+    if (!position) return;
+    const { latitude, longitude } = position.coords;
+    currentZoomRef.current = 16;
+    setFollowingUser(true);
+    cameraRef.current?.easeTo({ center: [longitude, latitude], duration: 420, zoom: 16 });
+  }
+
   return (
     <View style={styles.shell}>
       <Map
@@ -106,7 +119,10 @@ export function RouteMap({ geometry, onInteractionChange, stops }: Props) {
         onRegionDidChange={rememberZoom}
         onTouchCancel={() => onInteractionChange?.(false)}
         onTouchEnd={() => onInteractionChange?.(false)}
-        onTouchStart={() => onInteractionChange?.(true)}
+        onTouchStart={() => {
+          setFollowingUser(false);
+          onInteractionChange?.(true);
+        }}
         preferredFramesPerSecond={45}
         scaleBar={false}
         style={StyleSheet.absoluteFill}
@@ -114,7 +130,12 @@ export function RouteMap({ geometry, onInteractionChange, stops }: Props) {
         touchRotate={false}
         touchZoom
       >
-        <Camera maxZoom={19} minZoom={1} ref={cameraRef} />
+        <Camera
+          maxZoom={19}
+          minZoom={1}
+          ref={cameraRef}
+          trackUserLocation={followingUser ? 'course' : undefined}
+        />
         <GeoJSONSource data={routeFeature} id="plan-route" tolerance={0.45}>
           <Layer
             id="plan-route-outline"
@@ -129,6 +150,8 @@ export function RouteMap({ geometry, onInteractionChange, stops }: Props) {
             type="line"
           />
         </GeoJSONSource>
+
+        {showUserLocation ? <UserLocation accuracy heading minDisplacement={5} /> : null}
 
         {locatedStops.map((stop, index) => (
           <Marker
@@ -153,6 +176,17 @@ export function RouteMap({ geometry, onInteractionChange, stops }: Props) {
       ) : null}
 
       <View style={styles.controls}>
+        {showUserLocation ? (
+          <Pressable
+            accessibilityLabel={t('plan.followMyLocation')}
+            accessibilityRole="button"
+            accessibilityState={{ selected: followingUser }}
+            onPress={() => void focusUser()}
+            style={({ pressed }) => [styles.control, followingUser && styles.controlSelected, pressed && styles.pressed]}
+          >
+            <Ionicons color={followingUser ? colors.onPrimary : colors.text} name="locate" size={20} />
+          </Pressable>
+        ) : null}
         <Pressable accessibilityLabel={t('map.zoomIn')} accessibilityRole="button" onPress={() => zoomBy(1)} style={({ pressed }) => [styles.control, pressed && styles.pressed]}>
           <Ionicons color={colors.text} name="add" size={22} />
         </Pressable>
@@ -170,6 +204,7 @@ export function RouteMap({ geometry, onInteractionChange, stops }: Props) {
 function createStyles(colors: ThemeColors) {
   return StyleSheet.create({
     control: { alignItems: 'center', backgroundColor: colors.surface, borderColor: colors.border, borderRadius: radius.pill, borderWidth: 1, height: 44, justifyContent: 'center', width: 44, ...shadows },
+    controlSelected: { backgroundColor: colors.primary, borderColor: colors.primary },
     controls: { bottom: spacing.md, gap: spacing.sm, position: 'absolute', right: spacing.md },
     endMarker: { backgroundColor: stickerPalette.coral },
     failureCard: { alignItems: 'center', backgroundColor: colors.surface, borderColor: colors.danger, borderRadius: radius.md, borderWidth: 1, flexDirection: 'row', gap: spacing.sm, left: spacing.md, padding: spacing.sm, position: 'absolute', right: 68, top: spacing.md },
