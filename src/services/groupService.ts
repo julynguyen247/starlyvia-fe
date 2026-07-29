@@ -41,4 +41,9 @@ export const groupService = {
       method: 'DELETE',
     });
   },
+  delete(groupId: string) {
+    return request<void>(`/api/v1/groups/${groupId}`, {
+      method: 'DELETE',
+    });
+  },
 };

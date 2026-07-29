@@ -70,6 +70,7 @@ export function GroupDetailScreen({ navigation, route }: RootScreenProps<'GroupD
   const [refreshing, setRefreshing] = useState(false);
   const [inviting, setInviting] = useState(false);
   const [removingMemberId, setRemovingMemberId] = useState<string | null>(null);
+  const [deletingGroup, setDeletingGroup] = useState(false);
   const [groupError, setGroupError] = useState<string | null>(null);
   const [membersError, setMembersError] = useState<string | null>(null);
   const [plansError, setPlansError] = useState<string | null>(null);
@@ -144,7 +145,7 @@ export function GroupDetailScreen({ navigation, route }: RootScreenProps<'GroupD
   }
 
   function confirmRemove(member: GroupMember) {
-    if (inviting || removingMemberId) return;
+    if (inviting || removingMemberId || deletingGroup) return;
 
     const memberName = member.userId === user?.userId
       ? (user?.username ?? t('groupDetail.yourAccount'))
@@ -168,6 +169,32 @@ export function GroupDetailScreen({ navigation, route }: RootScreenProps<'GroupD
         },
       },
     ]);
+  }
+
+  function confirmDeleteGroup() {
+    if (!group || !isOwner || inviting || removingMemberId || deletingGroup) return;
+
+    Alert.alert(
+      t('groupDetail.deleteTitle', { name: group.name }),
+      t('groupDetail.deleteMessage'),
+      [
+        { text: t('common.cancel'), style: 'cancel' },
+        {
+          text: t('groupDetail.deleteConfirm'),
+          style: 'destructive',
+          onPress: async () => {
+            setDeletingGroup(true);
+            try {
+              await groupService.delete(groupId);
+              navigation.goBack();
+            } catch (deleteError) {
+              Alert.alert(t('groupDetail.deleteError'), getErrorMessage(deleteError));
+              setDeletingGroup(false);
+            }
+          },
+        },
+      ],
+    );
   }
 
   if (loading) {
@@ -195,10 +222,11 @@ export function GroupDetailScreen({ navigation, route }: RootScreenProps<'GroupD
 
   const currentMember = members.find((member) => member.userId === user?.userId);
   const canManage = currentMember?.role === 'OWNER' || currentMember?.role === 'ADMIN';
-  const mutationBusy = inviting || removingMemberId !== null;
+  const isOwner = currentMember?.role === 'OWNER';
+  const mutationBusy = inviting || removingMemberId !== null || deletingGroup;
 
   return (
-    <Screen onRefresh={() => void load(true)} refreshing={refreshing} safeTop={false}>
+    <Screen onRefresh={deletingGroup ? undefined : () => void load(true)} refreshing={refreshing} safeTop={false}>
       <PlayfulHero
         badge={<Chip label={t(`group.${group.type}`)} />}
         description={group.description || t('groupDetail.defaultDescription')}
@@ -216,6 +244,7 @@ export function GroupDetailScreen({ navigation, route }: RootScreenProps<'GroupD
       <View style={styles.sectionGap}>
         <SectionHeader title={t('groupDetail.itineraries')} />
         <AppButton
+          disabled={mutationBusy}
           icon="add"
           label={t('groupDetail.planTrip')}
           onPress={() => navigation.navigate('CreatePlan', { groupId, groupName: group.name })}
@@ -330,6 +359,23 @@ export function GroupDetailScreen({ navigation, route }: RootScreenProps<'GroupD
           />
         </View>
       ) : null}
+
+      {isOwner ? (
+        <View style={styles.dangerZone}>
+          <View style={styles.dangerCopy}>
+            <Text style={styles.dangerTitle}>{t('groupDetail.deleteSectionTitle')}</Text>
+            <Text style={styles.dangerMessage}>{t('groupDetail.deleteSectionMessage')}</Text>
+          </View>
+          <AppButton
+            disabled={inviting || removingMemberId !== null}
+            icon="trash-outline"
+            label={t('groupDetail.deleteAction')}
+            loading={deletingGroup}
+            onPress={confirmDeleteGroup}
+            variant="danger"
+          />
+        </View>
+      ) : null}
     </Screen>
   );
 }
@@ -341,6 +387,17 @@ function createStyles(colors: ThemeColors) {
     fontSize: typography.caption,
     fontWeight: '700',
     marginTop: spacing.sm,
+  },
+  dangerCopy: { gap: spacing.xs },
+  dangerMessage: { color: colors.dangerText, fontSize: typography.small, lineHeight: 20 },
+  dangerTitle: { color: colors.dangerText, fontSize: typography.body, fontWeight: '900' },
+  dangerZone: {
+    backgroundColor: colors.dangerSoft,
+    borderColor: colors.danger,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    gap: spacing.md,
+    padding: spacing.lg,
   },
   emptyItinerary: {
     backgroundColor: colors.surfaceWarm,
