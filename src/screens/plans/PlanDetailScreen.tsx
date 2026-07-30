@@ -502,7 +502,7 @@ export function PlanDetailScreen({ navigation, route }: RootScreenProps<'PlanDet
             <View style={styles.stopCard}>
               <View style={styles.stopTop}>
                 <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.stopIcon}>
-                  <Ionicons color={colors.primary} name="location" size={18} />
+                  <Ionicons color={colors.primaryText} name="location" size={18} />
                 </View>
                 <View style={styles.stopCopy}>
                   <Text style={styles.stopTime}>{formatClockTime(stop.arrivalTime)} – {formatClockTime(stop.departureTime)}</Text>
@@ -570,7 +570,7 @@ export function PlanDetailScreen({ navigation, route }: RootScreenProps<'PlanDet
         <View style={styles.routeCard}>
           <View style={styles.routeHeading}>
             <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.routeIcon}>
-              <Ionicons color={colors.primary} name="navigate" size={22} />
+              <Ionicons color={colors.primaryText} name="navigate" size={22} />
             </View>
             <View style={styles.routeHeadingCopy}>
               <SectionHeader title={t('plan.routeTitle')} />
@@ -704,7 +704,7 @@ export function PlanDetailScreen({ navigation, route }: RootScreenProps<'PlanDet
                     {leg.steps.map((step, stepIndex) => (
                       <View key={`${legIndex}-${stepIndex}-${step.geometryStartIndex}`} style={styles.directionStep}>
                         <View style={styles.directionIcon}>
-                          <Ionicons color={colors.primary} name={instructionIcon(step)} size={20} />
+                          <Ionicons color={colors.primaryText} name={instructionIcon(step)} size={20} />
                         </View>
                         <View style={styles.directionCopy}>
                           <Text style={styles.directionInstruction}>{step.instruction}</Text>

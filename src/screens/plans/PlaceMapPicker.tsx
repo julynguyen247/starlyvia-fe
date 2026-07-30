@@ -265,6 +265,15 @@ export function PlaceMapPicker({
         >
           <Layer
             filter={clusterFilter}
+            id="place-cluster-boundaries"
+            paint={{
+              'circle-color': colors.black,
+              'circle-radius': 23,
+            }}
+            type="circle"
+          />
+          <Layer
+            filter={clusterFilter}
             id="place-clusters"
             paint={{
               'circle-color': stickerPalette.violet,
@@ -284,6 +293,15 @@ export function PlaceMapPicker({
             }}
             paint={{ 'text-color': colors.onSticker }}
             type="symbol"
+          />
+          <Layer
+            filter={placeFilter}
+            id="place-point-boundaries"
+            paint={{
+              'circle-color': colors.black,
+              'circle-radius': 13,
+            }}
+            type="circle"
           />
           <Layer
             filter={placeFilter}
@@ -347,8 +365,10 @@ export function PlaceMapPicker({
               <View style={styles.selectedMarkerLabel}>
                 <Text numberOfLines={1} style={styles.selectedMarkerText}>{t('map.yourStop')}</Text>
               </View>
-              <View style={styles.selectedMarker}>
-                <Ionicons color={colors.onSticker} name="location" size={24} />
+              <View style={styles.selectedMarkerBoundary}>
+                <View style={styles.selectedMarker}>
+                  <Ionicons color={colors.onSticker} name="location" size={24} />
+                </View>
               </View>
             </View>
           </Marker>
@@ -367,7 +387,7 @@ export function PlaceMapPicker({
 
       {mapFailed ? (
         <View accessibilityLiveRegion="polite" style={styles.failureCard}>
-          <Ionicons color={stickerPalette.coral} name="cloud-offline-outline" size={24} />
+          <Ionicons color={colors.danger} name="cloud-offline-outline" size={24} />
           <View style={styles.failureCopy}>
             <Text style={styles.failureTitle}>{t('map.failureTitle')}</Text>
             <Text style={styles.failureText}>{t('map.failureText')}</Text>
@@ -479,6 +499,14 @@ function createStyles(colors: ThemeColors) {
       height: 48,
       justifyContent: 'center',
       width: 48,
+    },
+    selectedMarkerBoundary: {
+      alignItems: 'center',
+      borderColor: colors.black,
+      borderRadius: radius.pill,
+      borderWidth: 2,
+      justifyContent: 'center',
+      padding: 1,
     },
     selectedMarkerLabel: {
       backgroundColor: colors.primaryDark,

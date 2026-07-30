@@ -156,7 +156,7 @@ export function InvitationsScreen() {
                   importantForAccessibility="no-hide-descendants"
                   style={styles.ticketIcon}
                 >
-                  <Ionicons color={colors.primary} name="ticket-outline" size={22} />
+                  <Ionicons color={colors.primaryText} name="ticket-outline" size={22} />
                 </View>
                 <Chip
                   label={t(`status.${invitation.status}`)}

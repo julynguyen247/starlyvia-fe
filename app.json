@@ -7,11 +7,6 @@
     "userInterfaceStyle": "automatic",
     "scheme": "starlyvia",
     "icon": "./assets/app-icon.png",
-    "splash": {
-      "image": "./assets/illustrations/launch-mark.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#121114"
-    },
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.starlyvia.mobile",
@@ -36,6 +31,19 @@
       "barStyle": "light-content"
     },
     "plugins": [
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#F8F7FB",
+          "image": "./assets/illustrations/launch-mark.png",
+          "dark": {
+            "backgroundColor": "#121114",
+            "image": "./assets/illustrations/launch-mark.png"
+          },
+          "imageWidth": 200,
+          "resizeMode": "contain"
+        }
+      ],
       "expo-secure-store",
       "@maplibre/maplibre-react-native",
       [

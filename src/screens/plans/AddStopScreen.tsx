@@ -589,7 +589,7 @@ export function AddStopScreen({ navigation, route }: RootScreenProps<'AddStop'>)
 
       <View style={styles.detailsCard}>
         <View style={styles.detailsHeading}>
-          <View style={styles.detailsIcon}><Ionicons color={colors.primary} name="create-outline" size={20} /></View>
+          <View style={styles.detailsIcon}><Ionicons color={colors.onSticker} name="create-outline" size={20} /></View>
           <View style={styles.detailsHeadingCopy}>
             <Text accessibilityRole="header" style={styles.detailsTitle}>{t('addStop.detailsTitle')}</Text>
             <Text style={styles.detailsSubtitle}>{t('addStop.detailsSubtitle')}</Text>
@@ -744,7 +744,7 @@ function createStyles(colors: ThemeColors) {
     },
     mapCopy: { flex: 1, gap: spacing.xs, minWidth: 180 },
     mapSection: { gap: spacing.md },
-    mapEyebrow: { color: stickerPalette.green, fontSize: 10, fontWeight: '900', letterSpacing: 1 },
+    mapEyebrow: { color: colors.accentText, fontSize: 10, fontWeight: '900', letterSpacing: 1 },
     mapSubtitle: { color: colors.heroTextMuted, fontSize: typography.caption, lineHeight: 18 },
     mapTitle: { color: colors.heroText, fontSize: typography.body, fontWeight: '900' },
     mode: { alignItems: 'center', borderRadius: radius.pill, flex: 1, flexDirection: 'row', gap: spacing.sm, justifyContent: 'center', minHeight: 46, paddingHorizontal: spacing.md },
@@ -776,7 +776,7 @@ function createStyles(colors: ThemeColors) {
     searchingText: { color: colors.text, fontSize: typography.small, fontWeight: '700' },
     selected: { alignItems: 'center', backgroundColor: colors.primaryDark, borderColor: stickerPalette.coral, borderRadius: radius.lg, borderWidth: 1, flexDirection: 'row', gap: spacing.md, padding: spacing.md, ...shadows },
     selectedCopy: { flex: 1, gap: spacing.xs },
-    selectedEyebrow: { color: stickerPalette.green, fontSize: 9, fontWeight: '900', letterSpacing: 1 },
+    selectedEyebrow: { color: colors.accentText, fontSize: 9, fontWeight: '900', letterSpacing: 1 },
     selectedMeta: { color: colors.heroTextMuted, fontSize: typography.caption, lineHeight: 18 },
     selectedStamp: { alignItems: 'center', backgroundColor: stickerPalette.coral, borderRadius: radius.pill, height: 42, justifyContent: 'center', width: 42 },
     selectedTitle: { color: colors.heroText, fontSize: typography.body, fontWeight: '900' },

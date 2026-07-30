@@ -245,7 +245,7 @@ function createStyles(colors: ThemeColors) {
     top: 5,
   },
   notificationBadgeText: {
-    color: colors.onSticker,
+    color: colors.onAccent,
     fontSize: 10,
     fontWeight: '900',
     lineHeight: 14,

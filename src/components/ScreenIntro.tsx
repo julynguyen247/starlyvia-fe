@@ -22,7 +22,7 @@ export function ScreenIntro({ title, subtitle, icon, scene }: Props) {
         <TravelScene scene={scene} size={78} style={styles.scene} />
       ) : icon ? (
         <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.icon}>
-          <Ionicons color={colors.primary} name={icon} size={22} />
+          <Ionicons color={colors.accentText} name={icon} size={22} />
         </View>
       ) : null}
       <View style={styles.copy}>
